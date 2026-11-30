@@ -16,3 +16,7 @@ data/raw/**
 .env
 .env.*
 !.env.example
+.databrickscfg
+*.pem
+*.p12
+*.key

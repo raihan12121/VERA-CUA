@@ -35,7 +35,7 @@ The OSWorld-V2.1 source and most Python dependencies are ready. Before official 
 
 ### Step 4 — Implement all matched experiment arms
 
-The arm-memory projections and shared HCU action-dispatch seam are implemented. Add the real model adapter, full task-agent loop, and A/B/C/D end-to-end runs. C and D must receive byte-identical ledger context; their only planned difference is the D pre-action gate. The current desktop pilot still exercises only D with a synthetic task.
+The arm-memory projections, shared HCU action-dispatch seam, Databricks Chat Completions adapter, and bounded Gemma 3 12B screenshot/action loop are implemented. The loop uses constrained JSON actions because the current Databricks model entry documents image input but does not document native function calling. The Docker runner is ready for a synthetic pilot when a rotated token is set locally. The live model path and A/B/C/D parity still need to be exercised; C and D must receive byte-identical ledger context, with only D enabling the gate.
 
 ### Step 5 — Build independent task labels and evaluators
 
@@ -60,5 +60,5 @@ Use paired task-level analysis, confidence intervals, cost/latency, false comple
 - Only one synthetic reversible action has been exercised. No OSWorld score, model result, or cost estimate exists.
 - Hugging Face gated assets are unavailable without account access, and local disk is insufficient for the matching full benchmark setup.
 - WSL's Docker Desktop CLI is present but the daemon socket is unavailable; Docker runs from Windows PowerShell.
-- No model endpoint or spend ceiling is selected, and no model API has been called.
+- Gemma 3 12B is selected for the first visual pilot. No model API call has been made because no Databricks token is present in the local process environment. The API key must remain outside the repository, logs, command history, and run outputs.
 - The literature novelty gate and experiment-arm parity remain open.

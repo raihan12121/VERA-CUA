@@ -43,6 +43,12 @@ for _ in $(seq 1 50); do
 done
 wmctrl -m >/dev/null
 
-python3 /workspace/scripts/check_hcu_capture.py \
-  --binary /workspace/artifacts/hcu/computer-use \
-  --arm "${VERA_EXPERIMENT_ARM:-D}"
+if [[ "${VERA_MODEL_MODE:-0}" == "1" ]]; then
+  python3 /workspace/scripts/run_databricks_synthetic.py \
+    --binary /workspace/artifacts/hcu/computer-use \
+    --arm "${VERA_EXPERIMENT_ARM:-D}"
+else
+  python3 /workspace/scripts/check_hcu_capture.py \
+    --binary /workspace/artifacts/hcu/computer-use \
+    --arm "${VERA_EXPERIMENT_ARM:-D}"
+fi

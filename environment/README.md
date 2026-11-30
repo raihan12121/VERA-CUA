@@ -69,6 +69,30 @@ Run the isolated screenshot, accessibility, click, and readback flow. Select an 
 
 Each run writes a sanitized `summary.json`, `ledger.json`, and `events.jsonl` under `outputs/synthetic-smoke/<run-id>/`; screenshot bytes are reported but never persisted.
 
+## Databricks visual-model pilot
+
+The pilot uses the Unity Gateway model service `system.ai.gemma-3-12b`. Databricks documents this model as accepting text and image inputs. The agent sends the current screenshot as an image data URI together with an accessibility observation. It asks the model for one constrained JSON action at a time; local code validates the response, restricts clicks to refs in the latest accessibility tree, and routes the click through the selected A/B/C/D executor. Native function calling is not assumed for this model. See the [Databricks model list](https://docs.databricks.com/aws/en/machine-learning/foundation-model-apis/supported-models) and [vision query format](https://docs.databricks.com/aws/en/machine-learning/model-serving/query-vision-models).
+
+The model runner needs network access to the Databricks workspace. It still starts only the disposable synthetic GTK task; it does not attach to the host desktop or browser. Docker passes `DATABRICKS_TOKEN` from the PowerShell process into the container as an environment variable. The runner does not write the credential into files, logs, or run summaries. Do not paste the key into source, documentation, shell commands, or Git. Use a rotated token entered through a secure prompt:
+
+```powershell
+$secureToken = Read-Host "Databricks token" -AsSecureString
+$tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+try {
+    $env:DATABRICKS_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+}
+$env:DATABRICKS_HOST = "https://<your-workspace-host>"
+$env:DATABRICKS_MODEL = "system.ai.gemma-3-12b"
+.\scripts\run-databricks-synthetic.ps1 -Arm D
+Remove-Item Env:DATABRICKS_TOKEN
+Remove-Item Env:DATABRICKS_HOST
+Remove-Item Env:DATABRICKS_MODEL
+```
+
+The run writes a sanitized summary, ledger, and event journal under `outputs/databricks-synthetic/`. Screenshots are sent to Databricks in memory and are not persisted. The summary includes request latency and token usage when the API returns usage fields. This is a one-task integration pilot, not benchmark evidence or a safety guarantee.
+
 Inspect WSL Python/HCU readiness:
 
 ```powershell
@@ -116,6 +140,6 @@ Then deploy/use the matching `Task-Web/OSWorld-web@osworld-v2.1` and provider im
 1. Hugging Face is unauthenticated; gated OSWorld V2.1 tasks/assets have not been downloaded.
 2. At the last check, C: had about 29 MB free and D: about 12.6 GB, insufficient even for the compressed asset archive plus the guest image and expanded data.
 3. Docker works from Windows PowerShell but is not integrated into the Ubuntu WSL distro used by OSWorld's Linux runner.
-4. The model endpoint/version and experiment spend ceiling have not been selected; no model API calls have been made.
+4. Gemma 3 12B is selected and the local request/agent path is implemented; no model API calls have been made because a Databricks token is not configured in the local process environment. Set a spend ceiling before repeated runs.
 5. The rule policy is uncalibrated. The HCU gate was exercised on one synthetic reversible action only.
 6. Docker Desktop reports 22.54 GB of build cache and 18.19 GB of images, much of it associated with other existing projects. Those shared resources were left intact; C: is critically low on space.
