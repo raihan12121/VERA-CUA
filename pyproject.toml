@@ -1,0 +1,9 @@
+[project]
+name = "vera-cua-research"
+version = "0.1.0"
+description = "Research prototype for ledger-conditioned verification in computer-use agents"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false

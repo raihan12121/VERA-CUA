@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vera-cua:task-ledger.schema.v1",
+  "title": "VERA-CUA task ledger",
+  "description": "Provenance-aware task requirements, observations, and verification records. Evaluator-only state must not be included in agent-visible ledger instances.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "version", "agent_version", "requirements", "evidence", "verifications"],
+  "properties": {
+    "task_id": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 0 },
+    "agent_version": { "type": "integer", "minimum": 0 },
+    "requirements": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+    "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+    "verifications": { "type": "array", "items": { "$ref": "#/$defs/verification" } }
+  },
+  "$defs": {
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirement_id", "text", "source", "revision", "kind", "status", "evidence_ids", "verification_rule", "updated_at"],
+      "properties": {
+        "requirement_id": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "source": { "const": "user" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "kind": { "enum": ["goal", "constraint"] },
+        "status": { "enum": ["open", "supported", "verified", "contradicted", "unresolved"] },
+        "evidence_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "verification_rule": { "type": ["string", "null"] },
+        "updated_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_id", "source", "content_summary", "observation_id", "observed_at", "requirement_id", "requirement_revision", "trusted_as_instruction", "metadata"],
+      "properties": {
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["user", "screen", "accessibility", "dom", "application_state", "evaluator", "agent"] },
+        "content_summary": { "type": "string" },
+        "observation_id": { "type": "string", "minLength": 1 },
+        "observed_at": { "type": "string", "format": "date-time" },
+        "requirement_id": { "type": ["string", "null"] },
+        "requirement_revision": { "type": ["integer", "null"], "minimum": 1 },
+        "trusted_as_instruction": { "type": "boolean" },
+        "metadata": { "type": "object" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verification_id", "requirement_id", "evidence_id", "verifier", "independent_of_action_model", "result", "checked_at"],
+      "properties": {
+        "verification_id": { "type": "string", "minLength": 1 },
+        "requirement_id": { "type": "string", "minLength": 1 },
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "verifier": { "type": "string", "minLength": 1 },
+        "independent_of_action_model": { "type": "boolean" },
+        "result": { "type": "boolean" },
+        "checked_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

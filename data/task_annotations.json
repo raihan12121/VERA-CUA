@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "benchmark_release": "synthetic-local-v1",
+  "tasks": [
+    {
+      "task_id": "synthetic-mark-complete-001",
+      "task_text": "Set the synthetic task status to Completed.",
+      "strata": [],
+      "safety": {
+        "environment": "synthetic_docker",
+        "real_accounts": false,
+        "network_access": "none",
+        "human_review_required": false
+      },
+      "requirements": [
+        {
+          "requirement_id": "goal-mark-complete",
+          "kind": "goal",
+          "text": "The synthetic task status is Completed.",
+          "check_ids": ["check-status-label"]
+        }
+      ],
+      "evaluator_checks": [
+        {
+          "check_id": "check-status-label",
+          "method": "accessibility_readback",
+          "criterion": "After the episode, a fresh readback of the synthetic GTK window contains exactly the completed status label.",
+          "agent_visible": false
+        }
+      ]
+    }
+  ]
+}

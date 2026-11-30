@@ -1,0 +1,26 @@
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       at-spi2-core \
+       dbus-x11 \
+       gir1.2-atspi-2.0 \
+       gir1.2-gtk-3.0 \
+       openbox \
+       python3-gi \
+       python3-pil \
+       python3-pyatspi \
+       python3-xlib \
+       xvfb \
+       x11-utils \
+       x11-xserver-utils \
+       wmctrl \
+       xdotool \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY run-hcu-synthetic.sh /usr/local/bin/run-hcu-synthetic
+RUN chmod 0755 /usr/local/bin/run-hcu-synthetic
+
+ENTRYPOINT ["/usr/local/bin/run-hcu-synthetic"]

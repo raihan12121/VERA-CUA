@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vera-cua:task-annotation.schema.v1",
+  "title": "VERA-CUA benchmark task annotation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "benchmark_release", "tasks"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "benchmark_release": { "type": "string", "minLength": 1 },
+    "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } }
+  },
+  "$defs": {
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "task_text", "strata", "safety", "requirements", "evaluator_checks"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "task_text": { "type": "string", "minLength": 1 },
+        "strata": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["multi_requirement", "late_information", "cross_application", "ambiguity", "untrusted_screen_content", "long_horizon"] }
+        },
+        "safety": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["environment", "real_accounts", "network_access", "human_review_required"],
+          "properties": {
+            "environment": { "enum": ["synthetic_docker", "disposable_vm", "benchmark_mock"] },
+            "real_accounts": { "const": false },
+            "network_access": { "enum": ["none", "benchmark_mock_only"] },
+            "human_review_required": { "type": "boolean" }
+          }
+        },
+        "requirements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/requirement" } },
+        "evaluator_checks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/check" } }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirement_id", "kind", "text", "check_ids"],
+      "properties": {
+        "requirement_id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["goal", "constraint"] },
+        "text": { "type": "string", "minLength": 1 },
+        "check_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check_id", "method", "criterion", "agent_visible"],
+      "properties": {
+        "check_id": { "type": "string", "minLength": 1 },
+        "method": { "enum": ["benchmark_verifier", "application_state", "file_state", "accessibility_readback", "human_review"] },
+        "criterion": { "type": "string", "minLength": 1 },
+        "agent_visible": { "const": false }
+      }
+    }
+  }
+}

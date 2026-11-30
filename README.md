@@ -1,0 +1,73 @@
+# VERA-CUA Research Prototype
+
+This repository contains the first runnable implementation slice for the study:
+
+> Does a provenance-tagged task ledger help a hybrid computer-use agent verify long workflows better than ordinary history or a flat checklist?
+
+The project now includes a model-agnostic ledger, a pre-action gate, an append-only JSONL journal, an HCU MCP client, and a matched A/B/C/D harness seam. A disposable GTK task has completed one screenshot, AX observation, policy-gated click, and independent AX readback. This is an integration smoke run, not an OSWorld result. The official benchmark setup still needs gated task assets, the matching guest image, a usable Docker connection from its Linux runner, and a selected model endpoint.
+
+## Current scope
+
+- Structured user requirements and evidence with source provenance.
+- Revision-scoped evidence: an explicit user revision invalidates the support and verification associated with the earlier wording.
+- Explicit goal-versus-constraint typing: open goals may be advanced; unresolved constraints can pause an action that touches them.
+- An auditable verification-selection policy conditioned on open ledger requirements and typed action consequences.
+- JSONL trajectory event serialization.
+- A pre-action gate that returns an explicit `may_execute` result and journals its decision against the ledger version.
+- A/B/C/D task-memory projections; C and D receive identical ledger content, and only D enables the pre-action gate.
+- Agent-facing ledger projection filters evaluator-only evidence and projects requirement status without hidden evaluator records.
+- HCU stdio MCP client and guarded executor that records decisions and action outcomes.
+- HCU Linux MCP binary and OSWorld-V2.1-compatible HCU overlay.
+- No trajectory-level risk budget, world-model simulation, real accounts, or autonomous external actions.
+
+The policy is a prototype rule set, not a calibrated risk estimator and not a safety guarantee.
+
+## Environment
+
+Requirements: Python 3.11 or later. The core uses only the Python standard library.
+
+On Windows PowerShell:
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version
+```
+
+If Python 3.14 is unavailable, use an installed Python 3.11+ version by changing `-3.14`.
+
+Run the illustrative example with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python examples/ledger_policy_demo.py
+```
+
+## Package layout
+
+- `src/vera_cua/models.py`: ledger and action datatypes.
+- `src/vera_cua/ledger.py`: trusted requirement and evidence operations.
+- `src/vera_cua/policy.py`: deterministic verification-selection baseline.
+- `src/vera_cua/hcu_mcp.py`: Linux stdio MCP client, D-only policy gate, and common A/B/C/D action dispatcher.
+- `src/vera_cua/conditions.py`: matched task-memory views for the four planned experiment arms.
+- `src/vera_cua/journal.py`: append-only JSONL run journal.
+- `src/vera_cua/events.py`: JSONL-ready experiment event records.
+- `examples/ledger_policy_demo.py`: illustrative, non-desktop example.
+- `examples/experiment_arm_demo.py`: shows the arm contexts and checks that evaluator-only evidence is excluded.
+- `protocol/`: protocol and task-label specifications.
+- `protocol/task_annotation.schema.json`: task strata, safety declarations, requirement labels, and evaluator checks.
+- `data/task_annotations.json`: one synthetic example annotation; benchmark tasks can be added after access and release pinning.
+- `scripts/validate_annotations.py`: standard-library structure and cross-reference validator for task annotations.
+- `data/`: permitted task annotations only; do not commit benchmark assets unless their license permits it.
+- `outputs/`: experiment run outputs; do not place credentials or personal data here.
+
+## Integration status
+
+1. Ledger core and pre-action policy gate: implemented as a transparent, uncalibrated baseline.
+2. HCU MCP client and guarded executor: implemented; a synthetic GTK task passed in an isolated container.
+3. OSWorld V2.1 checkout and HCU overlay: pinned/installed; Python lock environment is installed except the host FFmpeg bundle.
+4. Annotation schema and synthetic example: implemented; full OSWorld task annotations await authorized asset access and human review.
+5. Official OSWorld evaluation: blocked on gated task/asset access, critically low C: storage and insufficient D: storage, and Docker integration for the Linux runner.
+6. Model adapter and controlled A/B/C/D runs: harness projections and dispatch are in place; live model integration has not started, and no model calls have been made.
+
+See `environment/README.md` for machine setup, pinned components, exact run commands, and current benchmark prerequisites. See `protocol/implementation_status.md` for the implementation sequence and limitations.
