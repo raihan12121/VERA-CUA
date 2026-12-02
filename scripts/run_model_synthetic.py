@@ -127,8 +127,10 @@ def main() -> int:
             after = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "observe", "window_ref": match.group(1)})))
             independent_observation_mode = "window"
             if "Tree unchanged:" in after and '"observe":"full"' in after:
-                after = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "observe", "observe": "full"})))
-                independent_observation_mode = "full"
+                after = "\n".join(text_blocks(hcu.call_tool(
+                    "AX", {"mode": "observe", "observe": "tree", "window_ref": match.group(1)},
+                )))
+                independent_observation_mode = "tree"
             success = "Status: Completed" in after
             if success:
                 ledger.add_evidence(Evidence(
