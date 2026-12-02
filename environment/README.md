@@ -115,6 +115,42 @@ try {
 
 The sanitized run summary, ledger, and event journal are written under `outputs/groq-synthetic/<run-id>/`. This is a one-task integration pilot, not benchmark evidence or a safety guarantee.
 
+## Native Windows CUA pilot
+
+This path runs directly on the logged-in Windows desktop; Docker is not used. It uses Microsoft UI Automation through pywinauto's `uia` backend to read a bounded control tree and target controls, and captures a screenshot of the selected window for Qwen. Windows UI Automation exposes accessibility information for many desktop controls; unsupported or custom-drawn controls may expose little information, in which case the pilot may not be able to act reliably ([Microsoft UI Automation overview](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-uiautomationoverview), [pywinauto](https://github.com/pywinauto/pywinauto)).
+
+The model sees the selected window's screenshot, accessible names, and values from editable controls. Use a disposable window with non-sensitive content for experiments. The pilot does not send the full desktop, but anything visible in the selected window is transmitted to Groq. It selects one exact visible window title, exposes only observation, click-editable, and type-into-editable tools, permits one model action per observation, and requires Arm D's VERA gate before each edit. It does not submit forms or click buttons. After the model finishes, the local UI Automation backend independently checks for the expected text. Screenshots, accessibility trees, task text, and expected text are not written to run outputs; the sanitized summary and event journal are written under `outputs/windows-cua/`.
+
+Install the Windows dependencies:
+
+```powershell
+.\scripts\setup-windows-cua.ps1
+```
+
+List visible window titles (this does not read controls or capture screenshots):
+
+```powershell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe .\scripts\run_windows_cua.py --list-windows
+```
+
+Open a disposable Notepad window or choose another window containing only test data. Then run the pilot; omit parameters to enter them at hidden-input-free prompts. Set the API key in the current PowerShell process first, without placing the value in the command history:
+
+```powershell
+$secureKey = Read-Host "Groq API key" -AsSecureString
+$keyPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
+try {
+    $env:GROQ_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPointer)
+    .\scripts\run-windows-cua.ps1
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPointer)
+    $secureKey.Dispose()
+    Remove-Item Env:GROQ_API_KEY -ErrorAction SilentlyContinue
+}
+```
+
+The runner asks for the exact window title, task, and expected text. For example, on a blank scratch Notepad window, ask it to type a unique test marker into the document and verify that same marker. The pilot currently requires Arm D, so actions always pass through the rule-based gate. This is a narrow prototype: it does not yet support coordinate clicks, buttons, keyboard shortcuts, application switching, or broad multi-step desktop workflows.
+
 Inspect WSL Python/HCU readiness:
 
 ```powershell

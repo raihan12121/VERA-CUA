@@ -20,6 +20,7 @@ The project now includes a model-agnostic ledger, a pre-action gate, an append-o
 - Databricks Unity Gateway and Groq Chat Completions clients that read credentials from process environment variables.
 - Gemma 3 12B multimodal pilot with validated JSON actions, plus Groq Qwen 3.8 27B with native local function calls; both use screenshot/accessibility grounding and matched experiment-arm dispatch.
 - HCU Linux MCP binary and OSWorld-V2.1-compatible HCU overlay.
+- Native Windows UI Automation pilot: one exact visible window, bounded UIA tree and window screenshot, editable-control actions, and an independent readback through the same ledger gate.
 - No trajectory-level risk budget, world-model simulation, real accounts, or autonomous external actions.
 
 The policy is a prototype rule set, not a calibrated risk estimator and not a safety guarantee.
@@ -55,6 +56,8 @@ python examples/ledger_policy_demo.py
 - `src/vera_cua/databricks_agent.py`: bounded screenshot/JSON-action loop for the synthetic GTK desktop.
 - `src/vera_cua/groq.py`: dependency-free Groq Chat Completions client.
 - `src/vera_cua/groq_agent.py`: Qwen vision/function-calling loop routed through the local HCU controller.
+- `src/vera_cua/windows_uia.py`: exact-title Windows UIA window selection, bounded accessibility observations, screenshots, and editable-control actions.
+- `src/vera_cua/windows_agent.py`: Groq tool-calling controller for the native Windows pilot.
 - `src/vera_cua/conditions.py`: matched task-memory views for the four planned experiment arms.
 - `src/vera_cua/journal.py`: append-only JSONL run journal.
 - `src/vera_cua/events.py`: JSONL-ready experiment event records.
@@ -74,6 +77,6 @@ python examples/ledger_policy_demo.py
 3. OSWorld V2.1 checkout and HCU overlay: pinned/installed; Python lock environment is installed except the host FFmpeg bundle.
 4. Annotation schema and synthetic example: implemented; full OSWorld task annotations await authorized asset access and human review.
 5. Official OSWorld evaluation: blocked on gated task/asset access, critically low C: storage and insufficient D: storage, and Docker integration for the Linux runner.
-6. Model adapters and synthetic agents: Databricks Gemma 3 12B uses constrained JSON actions; Groq Qwen 3.8 27B uses native local tool calling. Both send the synthetic screenshot and accessibility observation, validate targets locally, and dispatch through the shared experiment executor. A live call needs a fresh credential supplied locally.
+6. Model adapters: Databricks Gemma 3 12B and Groq Qwen 3.8 27B run the Linux synthetic pilot; Groq also has a native Windows UIA path limited to one exact visible window and editable controls. The Windows path sends that selected window's screenshot and accessibility text to Groq, gates edits on Arm D, and verifies the expected text with a separate local UIA readback.
 
-See `environment/README.md` for machine setup, pinned components, exact Databricks and Groq model-run commands, and current benchmark prerequisites. The visual model runners are synthetic pilots and need credentials configured locally; no credentials belong in Git. See `protocol/implementation_status.md` for the implementation sequence and limitations.
+See `environment/README.md` for machine setup, pinned components, exact Databricks/Groq model-run commands, Windows CUA setup and use, and current benchmark prerequisites. Visual model runners need credentials configured locally; no credentials belong in Git. See `protocol/implementation_status.md` for the implementation sequence and limitations.
