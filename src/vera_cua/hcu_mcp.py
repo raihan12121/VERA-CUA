@@ -8,7 +8,7 @@ import selectors
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 from uuid import uuid4
 
 from .conditions import ExperimentArm
@@ -55,6 +55,7 @@ class HCUClient:
         *,
         timeout_seconds: float = 30.0,
         environment: Mapping[str, str] | None = None,
+        unset_environment: Sequence[str] = (),
     ) -> None:
         if os.name != "posix":
             raise OSError("The HCU Linux binary must be run from Linux or WSL.")
@@ -63,6 +64,7 @@ class HCUClient:
         self.binary = str(binary)
         self.timeout_seconds = timeout_seconds
         self.environment = dict(environment or {})
+        self.unset_environment = tuple(unset_environment)
         self._process: subprocess.Popen[str] | None = None
         self._selector: selectors.BaseSelector | None = None
         self._request_id = 0
@@ -71,6 +73,8 @@ class HCUClient:
         if self._process is not None:
             raise RuntimeError("HCU client is already started")
         env = os.environ.copy()
+        for name in self.unset_environment:
+            env.pop(name, None)
         env.update(self.environment)
         self._process = subprocess.Popen(
             [self.binary, "mcp"],

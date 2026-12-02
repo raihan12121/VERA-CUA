@@ -1,4 +1,4 @@
-"""Run Gemma 3 12B against only the disposable synthetic GTK task."""
+"""Run one visual model against only the disposable synthetic GTK task."""
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ from vera_cua import (
 from vera_cua.databricks import DatabricksChatClient
 from vera_cua.databricks_agent import DatabricksComputerUseAgent
 from vera_cua.events import TrajectoryEvent
+from vera_cua.groq import GroqChatClient
+from vera_cua.groq_agent import GroqComputerUseAgent
 from vera_cua.models import VerificationRecord
 
 
@@ -50,17 +52,27 @@ def main() -> int:
     parser.add_argument("--output-dir", default=None)
     parser.add_argument("--arm", choices=[arm.value for arm in ExperimentArm], default="D")
     parser.add_argument("--max-turns", type=int, default=8)
-    parser.add_argument("--model", default=os.environ.get("DATABRICKS_MODEL", "system.ai.gemma-3-12b"))
+    parser.add_argument("--provider", choices=["databricks", "groq"], default=os.environ.get("VERA_MODEL_PROVIDER", "databricks"))
+    parser.add_argument("--model", default=None)
     args = parser.parse_args()
 
-    if not os.environ.get("DATABRICKS_TOKEN", "").strip():
-        parser.error("DATABRICKS_TOKEN must be set in the process environment")
-    if not os.environ.get("DATABRICKS_HOST", "").strip():
-        parser.error("DATABRICKS_HOST must be set to the HTTPS workspace origin")
+    if args.model is None:
+        if args.provider == "groq":
+            args.model = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
+        else:
+            args.model = os.environ.get("DATABRICKS_MODEL", "system.ai.gemma-3-12b")
+    if args.provider == "groq":
+        if not os.environ.get("GROQ_API_KEY", "").strip():
+            parser.error("GROQ_API_KEY must be set in the process environment")
+    else:
+        if not os.environ.get("DATABRICKS_TOKEN", "").strip():
+            parser.error("DATABRICKS_TOKEN must be set in the process environment")
+        if not os.environ.get("DATABRICKS_HOST", "").strip():
+            parser.error("DATABRICKS_HOST must be set to the HTTPS workspace origin")
 
     arm = ExperimentArm(args.arm)
-    run_id = f"synthetic-databricks-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
-    output_dir = Path(args.output_dir) if args.output_dir else project_root / "outputs" / "databricks-synthetic" / run_id
+    run_id = f"synthetic-{args.provider}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+    output_dir = Path(args.output_dir) if args.output_dir else project_root / "outputs" / f"{args.provider}-synthetic" / run_id
     output_dir.mkdir(parents=True, exist_ok=False)
     ledger = TaskLedger(task_id="synthetic-databricks-001")
     ledger.add_requirement(
@@ -73,16 +85,20 @@ def main() -> int:
     )
 
     app: subprocess.Popen[bytes] | None = None
-    summary: dict[str, object] = {"run_id": run_id, "task_id": ledger.task_id, "arm": arm.value, "model": args.model}
-    with tempfile.TemporaryDirectory(prefix="vera-cua-databricks-") as temp_dir:
+    summary: dict[str, object] = {"run_id": run_id, "task_id": ledger.task_id, "arm": arm.value,
+                                  "provider": args.provider, "model": args.model}
+    with tempfile.TemporaryDirectory(prefix=f"vera-cua-{args.provider}-") as temp_dir:
         journal = EventJournal(Path(temp_dir) / "events.jsonl")
-        hcu = HCUClient(args.binary)
+        hcu = HCUClient(args.binary, unset_environment=("DATABRICKS_TOKEN", "GROQ_API_KEY"))
         try:
             hcu.start()
             hcu.call_tool("AX", {"mode": "apps"})  # Enable AT-SPI for this session.
+            app_environment = os.environ.copy()
+            app_environment.pop("DATABRICKS_TOKEN", None)
+            app_environment.pop("GROQ_API_KEY", None)
             app = subprocess.Popen(
                 ["/usr/bin/python3", str(project_root / "examples" / "synthetic_gtk_target.py")],
-                env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=app_environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             time.sleep(1)
             apps = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "apps"})))
@@ -94,11 +110,18 @@ def main() -> int:
             executor = ExperimentHCUExecutor(
                 hcu, arm=arm, run_id=run_id, journal=journal, gate=gate, model_id=args.model,
             )
-            model = DatabricksChatClient(model=args.model)
-            agent = DatabricksComputerUseAgent(
-                model=model, hcu=hcu, executor=executor, ledger=ledger,
-                arm=arm, window_ref=match.group(1), max_turns=args.max_turns,
-            )
+            if args.provider == "groq":
+                model = GroqChatClient(model=args.model)
+                agent = GroqComputerUseAgent(
+                    model=model, hcu=hcu, executor=executor, ledger=ledger,
+                    arm=arm, window_ref=match.group(1), max_turns=args.max_turns,
+                )
+            else:
+                model = DatabricksChatClient(model=args.model)
+                agent = DatabricksComputerUseAgent(
+                    model=model, hcu=hcu, executor=executor, ledger=ledger,
+                    arm=arm, window_ref=match.group(1), max_turns=args.max_turns,
+                )
             agent_result = agent.run("Mark the synthetic task complete. Verify the displayed status before reporting success.")
 
             after = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "observe", "window_ref": match.group(1)})))

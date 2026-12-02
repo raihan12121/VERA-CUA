@@ -35,7 +35,7 @@ The OSWorld-V2.1 source and most Python dependencies are ready. Before official 
 
 ### Step 4 — Implement all matched experiment arms
 
-The arm-memory projections, shared HCU action-dispatch seam, Databricks Chat Completions adapter, and bounded Gemma 3 12B screenshot/action loop are implemented. The loop uses constrained JSON actions because the current Databricks model entry documents image input but does not document native function calling. The Docker runner is ready for a synthetic pilot when a rotated token is set locally. The live model path and A/B/C/D parity still need to be exercised; C and D must receive byte-identical ledger context, with only D enabling the gate.
+The arm-memory projections, shared HCU action-dispatch seam, Databricks and Groq Chat Completions adapters, and bounded visual-agent loops are implemented. Databricks Gemma 3 12B uses constrained JSON actions; Groq Qwen 3.8 27B uses native local function calls. Both send screenshots and accessibility observations, validate refs locally, and dispatch through the shared executor. The Docker runner is ready for a synthetic pilot when a fresh credential is supplied locally. Live model paths and A/B/C/D parity still need to be exercised; C and D must receive byte-identical ledger context, with only D enabling the gate.
 
 ### Step 5 — Build independent task labels and evaluators
 
@@ -60,5 +60,5 @@ Use paired task-level analysis, confidence intervals, cost/latency, false comple
 - Only one synthetic reversible action has been exercised. No OSWorld score, model result, or cost estimate exists.
 - Hugging Face gated assets are unavailable without account access, and local disk is insufficient for the matching full benchmark setup.
 - WSL's Docker Desktop CLI is present but the daemon socket is unavailable; Docker runs from Windows PowerShell.
-- Gemma 3 12B is selected for the first visual pilot. No model API call has been made because no Databricks token is present in the local process environment. The API key must remain outside the repository, logs, command history, and run outputs.
+- Groq Qwen 3.8 27B is selected for the next visual pilot because the available Groq screen lists it for both vision and tool use. No live Groq call has been made because no `GROQ_API_KEY` is configured locally. Credentials must remain outside the repository, logs, command history, and run outputs.
 - The literature novelty gate and experiment-arm parity remain open.

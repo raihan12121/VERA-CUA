@@ -44,7 +44,8 @@ done
 wmctrl -m >/dev/null
 
 if [[ "${VERA_MODEL_MODE:-0}" == "1" ]]; then
-  python3 /workspace/scripts/run_databricks_synthetic.py \
+  python3 /workspace/scripts/run_model_synthetic.py \
+    --provider "${VERA_MODEL_PROVIDER:-databricks}" \
     --binary /workspace/artifacts/hcu/computer-use \
     --arm "${VERA_EXPERIMENT_ARM:-D}"
 else

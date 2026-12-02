@@ -4,7 +4,7 @@ This repository contains the first runnable implementation slice for the study:
 
 > Does a provenance-tagged task ledger help a hybrid computer-use agent verify long workflows better than ordinary history or a flat checklist?
 
-The project now includes a model-agnostic ledger, a pre-action gate, an append-only JSONL journal, an HCU MCP client, and a matched A/B/C/D harness seam. A disposable GTK task has completed one screenshot, AX observation, policy-gated click, and independent AX readback. This is an integration smoke run, not an OSWorld result. The official benchmark setup still needs gated task assets, the matching guest image, a usable Docker connection from its Linux runner, and a locally configured credential for the selected Databricks model.
+The project now includes a model-agnostic ledger, a pre-action gate, an append-only JSONL journal, an HCU MCP client, and a matched A/B/C/D harness seam. A disposable GTK task has completed one screenshot, AX observation, policy-gated click, and independent AX readback. This is an integration smoke run, not an OSWorld result. The official benchmark setup still needs gated task assets, the matching guest image, a usable Docker connection from its Linux runner, and a locally configured credential for the selected model provider.
 
 ## Current scope
 
@@ -17,8 +17,8 @@ The project now includes a model-agnostic ledger, a pre-action gate, an append-o
 - A/B/C/D task-memory projections; C and D receive identical ledger content, and only D enables the pre-action gate.
 - Agent-facing ledger projection filters evaluator-only evidence and projects requirement status without hidden evaluator records.
 - HCU stdio MCP client and guarded executor that records decisions and action outcomes.
-- Databricks Unity Gateway Chat Completions client that reads its host and token from process environment variables.
-- Gemma 3 12B multimodal synthetic pilot: screenshots plus accessibility observations, constrained JSON actions, latest-ref validation, and matched experiment-arm dispatch.
+- Databricks Unity Gateway and Groq Chat Completions clients that read credentials from process environment variables.
+- Gemma 3 12B multimodal pilot with validated JSON actions, plus Groq Qwen 3.8 27B with native local function calls; both use screenshot/accessibility grounding and matched experiment-arm dispatch.
 - HCU Linux MCP binary and OSWorld-V2.1-compatible HCU overlay.
 - No trajectory-level risk budget, world-model simulation, real accounts, or autonomous external actions.
 
@@ -53,6 +53,8 @@ python examples/ledger_policy_demo.py
 - `src/vera_cua/hcu_mcp.py`: Linux stdio MCP client, D-only policy gate, and common A/B/C/D action dispatcher.
 - `src/vera_cua/databricks.py`: dependency-free Databricks Unity Gateway Chat Completions adapter.
 - `src/vera_cua/databricks_agent.py`: bounded screenshot/JSON-action loop for the synthetic GTK desktop.
+- `src/vera_cua/groq.py`: dependency-free Groq Chat Completions client.
+- `src/vera_cua/groq_agent.py`: Qwen vision/function-calling loop routed through the local HCU controller.
 - `src/vera_cua/conditions.py`: matched task-memory views for the four planned experiment arms.
 - `src/vera_cua/journal.py`: append-only JSONL run journal.
 - `src/vera_cua/events.py`: JSONL-ready experiment event records.
@@ -72,6 +74,6 @@ python examples/ledger_policy_demo.py
 3. OSWorld V2.1 checkout and HCU overlay: pinned/installed; Python lock environment is installed except the host FFmpeg bundle.
 4. Annotation schema and synthetic example: implemented; full OSWorld task annotations await authorized asset access and human review.
 5. Official OSWorld evaluation: blocked on gated task/asset access, critically low C: storage and insufficient D: storage, and Docker integration for the Linux runner.
-6. Databricks model adapter and synthetic agent: image input and a constrained JSON-action loop are implemented for Gemma 3 12B. The local controller validates action JSON, grounds accessibility refs against the latest observation, and dispatches through the shared experiment executor. A live model call still needs a rotated Databricks token supplied locally.
+6. Model adapters and synthetic agents: Databricks Gemma 3 12B uses constrained JSON actions; Groq Qwen 3.8 27B uses native local tool calling. Both send the synthetic screenshot and accessibility observation, validate targets locally, and dispatch through the shared experiment executor. A live call needs a fresh credential supplied locally.
 
-See `environment/README.md` for machine setup, pinned components, exact model-run commands, and current benchmark prerequisites. The visual model runner is a synthetic pilot and needs a rotated Databricks token set locally; no credentials belong in Git. See `protocol/implementation_status.md` for the implementation sequence and limitations.
+See `environment/README.md` for machine setup, pinned components, exact Databricks and Groq model-run commands, and current benchmark prerequisites. The visual model runners are synthetic pilots and need credentials configured locally; no credentials belong in Git. See `protocol/implementation_status.md` for the implementation sequence and limitations.

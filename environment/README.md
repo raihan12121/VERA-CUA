@@ -93,6 +93,28 @@ Remove-Item Env:DATABRICKS_MODEL
 
 The run writes a sanitized summary, ledger, and event journal under `outputs/databricks-synthetic/`. Screenshots are sent to Databricks in memory and are not persisted. The summary includes request latency and token usage when the API returns usage fields. This is a one-task integration pilot, not benchmark evidence or a safety guarantee.
 
+## Groq visual-model pilot
+
+The Groq pilot uses `qwen/qwen3.8-27b`, which Groq lists for both image input and tool use. The agent sends the synthetic screenshot and accessibility observation, then exposes three local tools: observe the synthetic window, capture a screenshot, and click an accessibility ref. HCU executes the tools locally; the controller accepts clicks only when the ref appears in the latest accessibility tree and routes them through the chosen A/B/C/D executor. The model can process up to three images per request, with a 20 MB image-request limit. See Groq's [vision documentation](https://console.groq.com/docs/vision), [tool-use documentation](https://console.groq.com/docs/tool-use/overview), and [Qwen model page](https://console.groq.com/docs/model/qwen/qwen3.8-27b).
+
+The model receives only the disposable synthetic desktop. Screenshots are sent to Groq in memory and are not persisted to the run output. Each request includes the newest screenshot and keeps prior text/tool history; this stays within Groq's three-image request limit. Docker passes `GROQ_API_KEY` from the PowerShell process into the container by environment-variable name; the runner doesn't write it to files, logs, or summaries. If a key has been pasted into chat or committed, revoke it and create a new one. Enter the replacement through a masked prompt:
+
+```powershell
+$secureKey = Read-Host "Groq API key" -AsSecureString
+$keyPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
+try {
+    $env:GROQ_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPointer)
+    $env:GROQ_MODEL = "qwen/qwen3.8-27b"
+    .\scripts\run-groq-synthetic.ps1 -Arm D
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPointer)
+    $secureKey.Dispose()
+    Remove-Item Env:GROQ_API_KEY, Env:GROQ_MODEL -ErrorAction SilentlyContinue
+}
+```
+
+The sanitized run summary, ledger, and event journal are written under `outputs/groq-synthetic/<run-id>/`. This is a one-task integration pilot, not benchmark evidence or a safety guarantee.
+
 Inspect WSL Python/HCU readiness:
 
 ```powershell
@@ -140,6 +162,6 @@ Then deploy/use the matching `Task-Web/OSWorld-web@osworld-v2.1` and provider im
 1. Hugging Face is unauthenticated; gated OSWorld V2.1 tasks/assets have not been downloaded.
 2. At the last check, C: had about 29 MB free and D: about 12.6 GB, insufficient even for the compressed asset archive plus the guest image and expanded data.
 3. Docker works from Windows PowerShell but is not integrated into the Ubuntu WSL distro used by OSWorld's Linux runner.
-4. Gemma 3 12B is selected and the local request/agent path is implemented; no model API calls have been made because a Databricks token is not configured in the local process environment. Set a spend ceiling before repeated runs.
+4. Databricks Gemma 3 12B and Groq Qwen 3.8 27B adapters are implemented. No live model request has been made because fresh credentials are not configured locally. Set a spend ceiling before repeated runs.
 5. The rule policy is uncalibrated. The HCU gate was exercised on one synthetic reversible action only.
 6. Docker Desktop reports 22.54 GB of build cache and 18.19 GB of images, much of it associated with other existing projects. Those shared resources were left intact; C: is critically low on space.
