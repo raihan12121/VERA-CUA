@@ -125,6 +125,10 @@ def main() -> int:
             agent_result = agent.run("Mark the synthetic task complete. Verify the displayed status before reporting success.")
 
             after = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "observe", "window_ref": match.group(1)})))
+            independent_observation_mode = "window"
+            if "Tree unchanged:" in after and '"observe":"full"' in after:
+                after = "\n".join(text_blocks(hcu.call_tool("AX", {"mode": "observe", "observe": "full"})))
+                independent_observation_mode = "full"
             success = "Status: Completed" in after
             if success:
                 ledger.add_evidence(Evidence(
@@ -149,6 +153,7 @@ def main() -> int:
             summary.update({
                 "success": success,
                 "independent_accessibility_readback": after[:1000],
+                "independent_observation_mode": independent_observation_mode,
                 "requirement_status": ledger.get_requirement("goal-mark-complete").status.value,
                 "agent": agent_result,
                 "policy_gate_applied": arm is ExperimentArm.LEDGER_CONDITIONED_VERIFICATION,
