@@ -74,7 +74,7 @@ def main() -> int:
     run_id = f"synthetic-{args.provider}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
     output_dir = Path(args.output_dir) if args.output_dir else project_root / "outputs" / f"{args.provider}-synthetic" / run_id
     output_dir.mkdir(parents=True, exist_ok=False)
-    ledger = TaskLedger(task_id="synthetic-databricks-001")
+    ledger = TaskLedger(task_id="synthetic-computer-use-001")
     ledger.add_requirement(
         "goal-mark-complete",
         "Set the synthetic task status to Completed.",
@@ -162,6 +162,10 @@ def main() -> int:
             )
         except Exception as exc:
             summary.update({"success": False, "error_type": type(exc).__name__})
+            if isinstance(exc, GroqAPIError):
+                # GroqAPIError messages contain only a status code or fixed
+                # connection diagnostic; the API response body is withheld.
+                summary["error_message"] = str(exc)
         finally:
             hcu.close()
             if app is not None and app.poll() is None:
