@@ -71,10 +71,25 @@ class GroqChatClient:
         )
         started_at = time.perf_counter()
         try:
-            with self._opener(request, timeout=self.timeout_seconds) as response:
-                response_payload = json.loads(response.read().decode("utf-8"))
-        except HTTPError as exc:
-            raise GroqAPIError(f"Groq returned HTTP {exc.code}; response body withheld.") from None
+            for attempt in range(2):
+                try:
+                    with self._opener(request, timeout=self.timeout_seconds) as response:
+                        response_payload = json.loads(response.read().decode("utf-8"))
+                    break
+                except HTTPError as exc:
+                    retry_after = exc.headers.get("retry-after", "")
+                    try:
+                        retry_seconds = float(retry_after)
+                    except (TypeError, ValueError):
+                        retry_seconds = None
+                    if exc.code == 429 and attempt == 0 and retry_seconds is not None and 0 <= retry_seconds <= 30:
+                        exc.close()
+                        time.sleep(retry_seconds)
+                        continue
+                    safe_retry = str(retry_seconds) if retry_seconds is not None else "unavailable"
+                    raise GroqAPIError(
+                        f"Groq returned HTTP {exc.code}; response body withheld; retry_after_seconds={safe_retry}."
+                    ) from None
         except URLError:
             raise GroqAPIError("Could not reach Groq; check network connectivity.") from None
         except (TimeoutError, OSError):
