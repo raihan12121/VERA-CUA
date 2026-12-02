@@ -28,7 +28,7 @@ from vera_cua import (
 from vera_cua.databricks import DatabricksChatClient
 from vera_cua.databricks_agent import DatabricksComputerUseAgent
 from vera_cua.events import TrajectoryEvent
-from vera_cua.groq import GroqChatClient
+from vera_cua.groq import GroqAPIError, GroqChatClient
 from vera_cua.groq_agent import GroqComputerUseAgent
 from vera_cua.models import VerificationRecord
 

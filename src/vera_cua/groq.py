@@ -65,6 +65,7 @@ class GroqChatClient:
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
+                "User-Agent": "vera-cua-research/0.1",
             },
             method="POST",
         )
