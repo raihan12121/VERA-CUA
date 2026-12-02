@@ -64,6 +64,7 @@ class GroqComputerUseAgent(DatabricksComputerUseAgent):
         final_text = ""
         finish_reason = "turn_limit"
         turns = 0
+        tool_results: list[dict[str, Any]] = []
 
         for turn in range(self.max_turns):
             turns = turn + 1
@@ -107,6 +108,7 @@ class GroqComputerUseAgent(DatabricksComputerUseAgent):
                     "name": str(name or "unknown"),
                     "content": json.dumps(result, separators=(",", ":")),
                 })
+                tool_results.append({"name": str(name or "unknown"), "result": result})
                 self.tool_call_count += 1
                 self.action_counts[str(name or "unknown")] = self.action_counts.get(str(name or "unknown"), 0) + 1
 
@@ -123,6 +125,7 @@ class GroqComputerUseAgent(DatabricksComputerUseAgent):
             "turns": turns,
             "tool_call_count": self.tool_call_count,
             "tool_calls": self.action_counts,
+            "tool_results": tool_results,
             "screenshot_count": self.screenshot_count,
             "model_request_seconds": round(self.model_request_seconds, 3),
             "model_usage": self.model_usage_totals,

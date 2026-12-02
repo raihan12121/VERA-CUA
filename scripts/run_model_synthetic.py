@@ -148,6 +148,7 @@ def main() -> int:
             events = [json.loads(line) for line in journal.path.read_text(encoding="utf-8").splitlines()]
             summary.update({
                 "success": success,
+                "independent_accessibility_readback": after[:1000],
                 "requirement_status": ledger.get_requirement("goal-mark-complete").status.value,
                 "agent": agent_result,
                 "policy_gate_applied": arm is ExperimentArm.LEDGER_CONDITIONED_VERIFICATION,
