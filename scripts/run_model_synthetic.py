@@ -128,9 +128,9 @@ def main() -> int:
             independent_observation_mode = "window"
             if "Tree unchanged:" in after and '"observe":"full"' in after:
                 after = "\n".join(text_blocks(hcu.call_tool(
-                    "AX", {"mode": "observe", "observe": "tree", "window_ref": match.group(1)},
+                    "AX", {"mode": "observe", "observe": "full", "window_ref": match.group(1)},
                 )))
-                independent_observation_mode = "tree"
+                independent_observation_mode = "full"
             success = "Status: Completed" in after
             if success:
                 ledger.add_evidence(Evidence(
