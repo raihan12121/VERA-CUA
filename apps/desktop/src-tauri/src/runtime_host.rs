@@ -24,13 +24,20 @@ pub struct RuntimeHost {
 
 impl RuntimeHost {
     pub fn start(&self, app: &AppHandle) -> Result<RuntimeResponse, String> {
+        self.start_with(|| RuntimeProcess::spawn(app))
+    }
+
+    fn start_with(
+        &self,
+        spawn: impl FnOnce() -> Result<RuntimeProcess, &'static str>,
+    ) -> Result<RuntimeResponse, String> {
         let mut guard = self.process.lock().map_err(|_| "runtime_lock_failed")?;
         let is_running = guard
             .as_mut()
             .is_some_and(|runtime| matches!(runtime.child.try_wait(), Ok(None)));
         if !is_running {
             *guard = None;
-            *guard = Some(RuntimeProcess::spawn(app).map_err(str::to_owned)?);
+            *guard = Some(spawn().map_err(str::to_owned)?);
         }
         let request = internal_request(RuntimeMethod::Health);
         let result = guard
@@ -324,6 +331,37 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
+    fn python_runtime_command() -> Command {
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let project_root = manifest
+            .ancestors()
+            .nth(3)
+            .expect("crate lives below the project root");
+        let python = env::var_os("VERA_RUNTIME_PYTHON")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                #[cfg(windows)]
+                let project_python = project_root
+                    .join(".venv")
+                    .join("Scripts")
+                    .join("python.exe");
+                #[cfg(not(windows))]
+                let project_python = project_root.join(".venv").join("bin").join("python");
+
+                if project_python.is_file() {
+                    project_python
+                } else {
+                    PathBuf::from("python")
+                }
+            });
+        let mut command = Command::new(python);
+        command
+            .args(["-m", "vera_cua.runtime"])
+            .current_dir(project_root);
+        sanitize_runtime_environment(&mut command, Some(project_root.join("src"))).unwrap();
+        command
+    }
+
     #[test]
     fn bounded_reader_accepts_one_frame_and_keeps_next_frame() {
         let mut input = Cursor::new(b"{\"ok\":true}\r\n{}\n".to_vec());
@@ -381,35 +419,8 @@ mod tests {
 
     #[test]
     fn supervised_python_runtime_healthchecks_and_exits_on_eof() {
-        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let project_root = manifest
-            .ancestors()
-            .nth(3)
-            .expect("crate lives below the project root");
-        let python = env::var_os("VERA_RUNTIME_PYTHON")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                #[cfg(windows)]
-                let project_python = project_root
-                    .join(".venv")
-                    .join("Scripts")
-                    .join("python.exe");
-                #[cfg(not(windows))]
-                let project_python = project_root.join(".venv").join("bin").join("python");
-
-                if project_python.is_file() {
-                    project_python
-                } else {
-                    PathBuf::from("python")
-                }
-            });
-        let mut command = Command::new(python);
-        command
-            .args(["-m", "vera_cua.runtime"])
-            .current_dir(project_root);
-        sanitize_runtime_environment(&mut command, Some(project_root.join("src"))).unwrap();
-
-        let mut runtime = RuntimeProcess::spawn_command(command).expect("runtime should start");
+        let mut runtime =
+            RuntimeProcess::spawn_command(python_runtime_command()).expect("runtime should start");
         let response = runtime
             .exchange(&internal_request(RuntimeMethod::Health))
             .expect("runtime health handshake should validate");
@@ -424,6 +435,34 @@ mod tests {
             runtime.child.try_wait().unwrap().is_some(),
             "runtime should exit after stdin closes"
         );
+    }
+
+    #[test]
+    fn killed_sidecar_fails_inflight_request_and_explicit_start_recovers() {
+        let host = RuntimeHost::default();
+        let first_health = host
+            .start_with(|| RuntimeProcess::spawn_command(python_runtime_command()))
+            .expect("initial runtime should start");
+        assert!(first_health.ok);
+
+        {
+            let mut guard = host.process.lock().unwrap();
+            let runtime = guard.as_mut().expect("runtime should remain supervised");
+            runtime.child.kill().expect("test child should be killed");
+            runtime.child.wait().expect("test child should exit");
+        }
+
+        let failed_request = host.call(internal_request(RuntimeMethod::ListWindows));
+        assert!(
+            failed_request.is_err(),
+            "the failed request must not be replayed"
+        );
+
+        let recovered_health = host
+            .start_with(|| RuntimeProcess::spawn_command(python_runtime_command()))
+            .expect("an explicit start should launch a fresh runtime");
+        assert!(recovered_health.ok);
+        host.stop().expect("recovered runtime should stop cleanly");
     }
 
     #[cfg(windows)]
