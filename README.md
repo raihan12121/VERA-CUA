@@ -1,5 +1,7 @@
 # VERA-CUA Research Prototype
 
+> **Desktop product build:** A Windows desktop shell is being implemented under [`apps/desktop`](apps/desktop/README.md). The first milestone is a UI preview; it does not yet connect to a model or control desktop windows. See the [product spec](docs/product/PRODUCT_SPEC.md), [architecture](docs/architecture/ARCHITECTURE.md), and [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+
 This repository contains the first runnable implementation slice for the study:
 
 > Does a provenance-tagged task ledger help a hybrid computer-use agent verify long workflows better than ordinary history or a flat checklist?

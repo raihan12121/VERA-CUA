@@ -20,3 +20,11 @@ data/raw/**
 *.pem
 *.p12
 *.key
+
+# Desktop frontend/build/test artifacts
+node_modules/
+dist/
+dist-ssr/
+**/target/
+**/.playwright-cli/
+output/playwright/

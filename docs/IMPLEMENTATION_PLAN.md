@@ -1,0 +1,78 @@
+# Implementation Plan
+
+This plan is intentionally split into reviewable vertical slices. Every slice ends with tests before its changes are committed and pushed. A release is not called production-ready until all release gates are complete.
+
+## Milestones and tasks
+
+### M0 — Product and architecture (complete)
+
+- [x] Define first supported user/platform, core journeys, safety boundaries, and release gate in `docs/product/PRODUCT_SPEC.md`.
+- [x] Research current Tauri, shadcn/Vite, Windows UIA, sidecar packaging, and OS credential storage docs; record choices and sources in `docs/architecture/ARCHITECTURE.md`.
+- [x] Divide remaining build into this plan.
+
+### M1 — Desktop shell and responsive product UI
+
+- [x] **1.1 Scaffold**: add Vite React TypeScript and Tauri 2 under `apps/desktop`; record JavaScript and Rust lockfiles.
+  - Check: frontend production build, Rust `cargo check`, and Tauri development shell opened successfully.
+- [x] **1.2 Design system**: initialize shadcn/ui Base UI, define warm light surfaces with a forest-green accent, readable type hierarchy, focus styles, and reduced-motion behavior.
+  - Check: shadcn Button, Card, Badge, Textarea, Dialog, Separator, and Tooltip components generated; TypeScript build passes.
+- [x] **1.3 Responsive app shell**: overview, navigation, status header, and layouts for 360 px / tablet / desktop.
+  - Check: Playwright CLI found no horizontal overflow at 360, 768, or 1440 px; mobile navigation opens and closes.
+- [x] **1.4 Initial setup views**: task draft, run setup dialog, connection cards, settings, and explicit preview/unavailable states using no live data.
+  - Check: Playwright CLI verified task draft, provider setup dialog, Connections, Settings, Runs, mobile navigation, and no horizontal overflow at 360/768/1440 px. The frontend production build passes; desktop control and provider setup remain disabled until the runtime milestones are implemented.
+
+### M2 — Desktop host and runtime protocol
+
+- [ ] **2.1 Contract**: define versioned request/event JSON schemas and generated TypeScript types for status, windows, runs, approvals, and errors.
+  - Check: Python and TypeScript consume shared golden fixtures; reject invalid versions/oversized payloads.
+- [ ] **2.2 Tauri host**: configure minimal commands, strict CSP/capabilities, window identity, and release/dev configuration.
+  - Check: capability test, Tauri `cargo test`, verify remote content and unlisted IPC commands are unavailable.
+- [ ] **2.3 Python JSONL service**: stdio request loop, typed dispatcher, bounded output, request correlation, graceful shutdown and restart behavior.
+  - Check: protocol unit tests, malformed-line/size/duplicate/unknown-request cases, process failure tests.
+- [ ] **2.4 Sidecar supervisor**: spawn/bundle runtime, health handshake, event streaming, shutdown timeout, crash recovery with no action replay.
+  - Check: packaged/dev sidecar smoke tests; killed-child recovery.
+
+### M3 — Windows observation and safe actions
+
+- [ ] **3.1 Read-only window discovery**: enumerate top-level visible windows without reading their contents; allow user to explicitly select one.
+  - Check: test app windows, duplicate titles, hidden/minimized/closed targets, and process changes.
+- [ ] **3.2 Scoped observation**: capture the selected window only; bound UIA tree depth/text/bytes; redact passwords and sensitive control types; show preview/data-sharing notice.
+  - Check: synthetic fixture app, secret-field redaction, crop/DPI/occlusion cases, no background capture.
+- [ ] **3.3 Fresh selector/action provider**: typed actions using stable UIA element identifiers; re-resolve target and selector before actions; disallow coordinate-only guessing by default.
+  - Check: stale/reused handles, ambiguous elements, unsupported controls, locked session errors.
+- [ ] **3.4 Safety gate and approvals**: classify action effects; stop high-risk actions pending human review; backend-enforced denial, stop, timeout, and explicit resume.
+  - Check: property-based policy tests and red-team cases for prompt injection, window switching, and race conditions.
+- [ ] **3.5 Independent verification**: observe after each action and compare task-specific expected state; do not equate tool success with goal success.
+  - Check: correct, incorrect, partial, delayed, and ambiguous outcomes.
+
+### M4 — Providers, secrets, runs, and audit
+
+- [ ] **4.1 Provider contracts**: common interface for Groq and Databricks; strict function/schema parsing, retry/timeouts, bounded image input, and telemetry.
+  - Check: mocked response fixtures, malformed output, rate-limit/network timeout, no real key required.
+- [ ] **4.2 Secret storage**: save/delete/test credentials through Windows Credential Locker; only return `configured` status to UI.
+  - Check: key never appears in renderer response, process arguments, logs, exception text, or Git diff.
+- [ ] **4.3 Persistence**: SQLite schema/migrations, run lifecycle, redacted append-only event records, retention and export.
+  - Check: transaction/crash recovery, migration, deletion, export-redaction tests.
+- [ ] **4.4 Full run UI integration**: connect screens to actual host/runtime; provider setup, target selection, preview, approvals, history, and errors.
+  - Check: end-to-end deterministic demo and one controlled user-owned test app.
+
+### M5 — Reliability, release, and evaluation
+
+- [ ] **5.1 Accessibility/responsive audit**: keyboard, screen reader labels, focus trap/restore, zoom, reduced motion, contrast, 360 px through desktop.
+  - Check: automated axe scan plus manual keyboard/screen-reader walk-through.
+- [ ] **5.2 End-to-end and security suite**: test target isolation, prompt injection in UI, approval token replay, model data egress, sidecar crash, and accidental secret capture.
+  - Check: deterministic CI suite; Windows interactive runner for UIA cases; explicit unsupported/failed outcomes.
+- [ ] **5.3 Packaging**: PyInstaller sidecar, Windows installer, clean install/upgrade/uninstall, versioned database migration.
+  - Check: clean Windows VM install/run/uninstall; no external Python/Node requirement.
+- [ ] **5.4 Signing and release operations**: sign binary/installer; pin SBOM/dependencies; configure trusted update source and rollback; publish privacy and support docs.
+  - Check: signature verification, reproducible build metadata, update/rollback test. Do not publish until signing credentials and release channel are configured.
+- [ ] **5.5 Benchmark/evaluation**: define synthetic task suite, UIA coverage strata, completion/verification/safety metrics, ablations for VERA ledger/gate, and report failure cases.
+  - Check: run outputs are redacted and reproducible; compare baseline and proposed architecture on the same tasks.
+
+## Current execution status
+
+M0 and the first M1 interface slice are complete. The app has a working native shell and responsive UI preview. M2 runtime protocol is next. No live desktop control, model connection, persistence, or final installer is complete yet. The existing Python research prototype is retained but is not itself a production application.
+
+## Push policy
+
+Commit and push each completed, tested implementation slice to `origin/main`. Never commit provider credentials, screenshots from real user windows, logs containing private UI text, or generated benchmark assets without license review.
