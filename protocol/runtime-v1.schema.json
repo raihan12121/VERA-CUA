@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vera-cua.local/protocol/runtime-v1.schema.json",
+  "title": "VERA CUA runtime protocol v1",
+  "description": "Bounded newline-delimited JSON messages between the Tauri host and local runtime.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/response" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "windowSummary": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 240 },
+        "handle": { "type": "integer", "minimum": 0 },
+        "processId": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "required": ["title", "handle", "processId"],
+      "additionalProperties": false
+    },
+    "runtimeHealth": {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["ready", "degraded", "shutting_down"] },
+        "runtimeVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "platform": { "enum": ["windows", "linux", "macos", "other"] },
+        "desktopControlEnabled": { "type": "boolean" }
+      },
+      "required": ["status", "runtimeVersion", "platform", "desktopControlEnabled"],
+      "additionalProperties": false
+    },
+    "windowsResult": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/windowSummary" }
+        }
+      },
+      "required": ["windows"],
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "message": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "const": 1 },
+        "kind": { "const": "request" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "method": { "enum": ["runtime.health", "windows.list"] },
+        "params": { "type": "object", "maxProperties": 0, "additionalProperties": false }
+      },
+      "required": ["protocolVersion", "kind", "requestId", "method", "params"],
+      "additionalProperties": false
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "const": 1 },
+        "kind": { "const": "response" },
+        "requestId": { "oneOf": [{ "$ref": "#/$defs/requestId" }, { "type": "null" }] },
+        "ok": { "type": "boolean" },
+        "result": {
+          "oneOf": [
+            { "$ref": "#/$defs/runtimeHealth" },
+            { "$ref": "#/$defs/windowsResult" }
+          ]
+        },
+        "error": { "$ref": "#/$defs/error" }
+      },
+      "required": ["protocolVersion", "kind", "requestId", "ok"],
+      "oneOf": [
+        {
+          "properties": { "ok": { "const": true } },
+          "required": ["result"],
+          "not": { "required": ["error"] }
+        },
+        {
+          "properties": { "ok": { "const": false } },
+          "required": ["error"],
+          "not": { "required": ["result"] }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "runtimeStatusEvent": {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["ready", "degraded", "shutting_down"] }
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "runUpdatedEvent": {
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "enum": ["queued", "running", "paused", "awaiting_approval", "completed", "failed", "stopped"] }
+      },
+      "required": ["runId", "status"],
+      "additionalProperties": false
+    },
+    "approvalRequiredEvent": {
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approvalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 }
+      },
+      "required": ["runId", "approvalId", "summary"],
+      "additionalProperties": false
+    },
+    "errorEvent": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "message": { "type": "string", "maxLength": 240 },
+        "requestId": { "oneOf": [{ "$ref": "#/$defs/requestId" }, { "type": "null" }] }
+      },
+      "required": ["code", "message", "requestId"],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "const": 1 },
+        "kind": { "const": "event" },
+        "eventId": { "$ref": "#/$defs/requestId" },
+        "eventType": { "enum": ["runtime.status", "run.updated", "approval.required", "error"] },
+        "emittedAt": { "type": "string", "format": "date-time" },
+        "payload": {
+          "oneOf": [
+            { "$ref": "#/$defs/runtimeStatusEvent" },
+            { "$ref": "#/$defs/runUpdatedEvent" },
+            { "$ref": "#/$defs/approvalRequiredEvent" },
+            { "$ref": "#/$defs/errorEvent" }
+          ]
+        }
+      },
+      "required": ["protocolVersion", "kind", "eventId", "eventType", "emittedAt", "payload"],
+      "allOf": [
+        {
+          "if": { "properties": { "eventType": { "const": "runtime.status" } } },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/runtimeStatusEvent" } } }
+        },
+        {
+          "if": { "properties": { "eventType": { "const": "run.updated" } } },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/runUpdatedEvent" } } }
+        },
+        {
+          "if": { "properties": { "eventType": { "const": "approval.required" } } },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/approvalRequiredEvent" } } }
+        },
+        {
+          "if": { "properties": { "eventType": { "const": "error" } } },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/errorEvent" } } }
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

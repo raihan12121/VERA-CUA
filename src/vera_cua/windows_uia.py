@@ -9,6 +9,8 @@ import os
 from typing import Any
 from uuid import uuid4
 
+MAX_VISIBLE_WINDOWS = 100
+
 
 class WindowsUIAError(RuntimeError):
     """A target window or UI Automation operation could not be completed."""
@@ -38,6 +40,8 @@ def list_visible_windows() -> list[WindowSummary]:
     desktop = _desktop_type()(backend="uia")
     summaries: list[WindowSummary] = []
     for wrapper in desktop.windows(visible_only=True):
+        if len(summaries) >= MAX_VISIBLE_WINDOWS:
+            break
         try:
             title = str(wrapper.window_text() or "").strip()
             if not title:

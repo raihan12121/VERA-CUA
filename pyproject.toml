@@ -7,8 +7,14 @@ dependencies = []
 
 [project.optional-dependencies]
 windows = [
-    "pywinauto==1.0.0b1",
+    "pywinauto==0.6.9",
     "Pillow>=11.3",
+]
+dev = [
+    "jsonschema>=4.23,<5",
+]
+runtime-build = [
+    "pyinstaller>=6.15,<7",
 ]
 
 [tool.uv]

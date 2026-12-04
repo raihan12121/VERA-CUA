@@ -73,6 +73,7 @@
 .sidebar-runtime-copy b, .sidebar-account b { color: #43534a; font-size: 11px; font-weight: 630; }
 .sidebar-runtime-copy span, .sidebar-account span { color: #95a098; font-size: 10px; }
 .offline-indicator, .status-dot { display: inline-block; width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #a9b4ad; }
+.online-indicator, .status-dot-online { display: inline-block; width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #59a873; box-shadow: 0 0 0 3px #edf7ef; }
 .runtime-setup-button { width: 100%; height: 31px; justify-content: center; gap: 6px; color: #4b6e56; font-size: 11px; }
 .sidebar-bottom [data-slot="separator"] { background: #edf0ed; }
 .sidebar-account { gap: 8px; padding: 1px 2px; }
@@ -206,6 +207,15 @@
 .setup-steps { overflow: hidden; border: 1px solid #e7ece8; border-radius: 9px; background: #fcfdfc; padding: 0 10px; }
 .setup-step { gap: 8px; min-height: 48px; border-bottom: 1px solid #edf1ed; }
 .setup-step:last-child { border-bottom: 0; }
+.runtime-window-list { display: grid; max-height: 280px; gap: 8px; overflow-y: auto; }
+.runtime-window-list > [data-slot="button"] { justify-self: start; }
+.runtime-empty { margin: 5px 0; color: #839087; font-size: 11px; line-height: 1.5; }
+.runtime-window-option { display: flex; min-width: 0; align-items: center; gap: 10px; border: 1px solid #e5ebe6; border-radius: 8px; background: #fff; padding: 10px; color: #607168; cursor: pointer; text-align: left; }
+.runtime-window-option:hover { border-color: #b8d2bf; background: #f7fbf7; }
+.runtime-window-option > span { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.runtime-window-option b { overflow: hidden; color: #405249; font-size: 11px; font-weight: 630; text-overflow: ellipsis; white-space: nowrap; }
+.runtime-window-option small { color: #8b9890; font-size: 10px; }
+.runtime-error { margin: 0; border: 1px solid #efd4d0; border-radius: 7px; background: #fff8f7; padding: 8px; color: #9a5148; font-size: 11px; line-height: 1.45; }
 .step-number { color: #a1aca4; font-size: 9px; font-weight: 730; }
 .step-icon { width: 25px; height: 25px; border: 1px solid #e5ece6; border-radius: 7px; background: #f7faf7; color: #728979; }
 .step-copy { display: grid; flex: 1; gap: 2px; }

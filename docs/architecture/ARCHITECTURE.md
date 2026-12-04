@@ -62,7 +62,7 @@ The renderer and all model/UIA text are untrusted. Rust and Python validate ever
 
 - Python sidecar communicates only with the Rust host over a versioned newline-delimited JSON protocol. Request and event payloads have size limits, explicit IDs, discriminated schemas, and correlation IDs. Standard error is diagnostics only and is redacted before display.
 - The runtime has one desktop-control mutex; only one workflow can inject input at a time. Reads also bind to a chosen window. The UIA adapter must verify handle, process identity, visibility, and freshness before each action.
-- The current pywinauto dependency is a research prototype dependency and must be re-evaluated/pinned before a public release. The provider abstraction keeps the Windows automation implementation replaceable.
+- The Windows adapter pins pywinauto 0.6.9, its PyPI production/stable release, rather than the newer 1.0.0b1 prerelease. The API remains behind a replaceable provider boundary and is smoke-tested on the supported Windows build environment.
 - No free-form shell, PowerShell, process-launch, arbitrary filesystem, clipboard, or network tool is exposed to the model. New tools require a separate threat analysis and test.
 - Remote model calls may contain selected-window screenshot and UIA text. The user sees this before starting. App does not claim that remote providers retain no data; provider terms/configuration must be documented.
 - Host and runtime reject unsupported action types, stale selector IDs, mismatched target handles, oversized payloads, duplicate request IDs, and replayed approval tokens.

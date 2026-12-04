@@ -26,5 +26,6 @@ node_modules/
 dist/
 dist-ssr/
 **/target/
+apps/desktop/src-tauri/resources/vera-runtime.exe
 **/.playwright-cli/
 output/playwright/

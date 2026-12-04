@@ -23,11 +23,11 @@ This plan is intentionally split into reviewable vertical slices. Every slice en
 
 ### M2 — Desktop host and runtime protocol
 
-- [ ] **2.1 Contract**: define versioned request/event JSON schemas and generated TypeScript types for status, windows, runs, approvals, and errors.
-  - Check: Python and TypeScript consume shared golden fixtures; reject invalid versions/oversized payloads.
+- [x] **2.1 Contract**: define versioned request/event JSON schemas and TypeScript types for status, windows, runs, approvals, and errors.
+  - Check: Python schema tests and Rust protocol tests consume shared fixtures; TypeScript protocol definitions compile; reject invalid versions, unknown fields, and oversized frames.
 - [ ] **2.2 Tauri host**: configure minimal commands, strict CSP/capabilities, window identity, and release/dev configuration.
   - Check: capability test, Tauri `cargo test`, verify remote content and unlisted IPC commands are unavailable.
-- [ ] **2.3 Python JSONL service**: stdio request loop, typed dispatcher, bounded output, request correlation, graceful shutdown and restart behavior.
+- [x] **2.3 Python JSONL service**: stdio request loop, typed dispatcher, bounded output, request correlation, graceful shutdown and restart behavior.
   - Check: protocol unit tests, malformed-line/size/duplicate/unknown-request cases, process failure tests.
 - [ ] **2.4 Sidecar supervisor**: spawn/bundle runtime, health handshake, event streaming, shutdown timeout, crash recovery with no action replay.
   - Check: packaged/dev sidecar smoke tests; killed-child recovery.
@@ -71,7 +71,7 @@ This plan is intentionally split into reviewable vertical slices. Every slice en
 
 ## Current execution status
 
-M0 and the first M1 interface slice are complete. The app has a working native shell and responsive UI preview. M2 runtime protocol is next. No live desktop control, model connection, persistence, or final installer is complete yet. The existing Python research prototype is retained but is not itself a production application.
+M0 and M1 are complete. M2.1 and M2.3 are complete with the shared protocol, Python JSONL service, strict Rust types, and process-level health/EOF tests. M2.2 and M2.4 remain in progress: the native host now starts the runtime, lists visible windows, sanitizes the child environment, and ships a tested NSIS package; unsolicited event streaming and crash-recovery coverage remain. M3 observation/actions, M4 providers/secrets/persistence, and M5 release gates remain incomplete. The existing Python research prototype is retained but is not itself a production application.
 
 ## Push policy
 

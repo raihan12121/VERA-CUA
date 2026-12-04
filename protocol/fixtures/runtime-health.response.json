@@ -1,0 +1,1 @@
+{"protocolVersion":1,"kind":"response","requestId":"test-health-1","ok":true,"result":{"status":"ready","runtimeVersion":"0.1.0","platform":"windows","desktopControlEnabled":true}}
