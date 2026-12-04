@@ -11,11 +11,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { createRuntimeRequest, type RuntimeHealth, type RuntimeResponse, type WindowSummary } from "@/lib/runtimeProtocol";
+import { createRuntimeRequest, type RuntimeHealth, type RuntimeResponse, type WindowObservation, type WindowSummary } from "@/lib/runtimeProtocol";
 import "./App.css";
 
 type Page = "Workbench" | "Runs" | "Connections" | "Settings";
 type SetupKind = "run" | "provider" | "runtime" | "window";
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
+  return fallback;
+}
 const navigation: { label: Page; icon: typeof Activity }[] = [
   { label: "Workbench", icon: Laptop }, { label: "Runs", icon: Activity },
   { label: "Connections", icon: Database }, { label: "Settings", icon: Settings2 },
@@ -38,6 +44,7 @@ function App() {
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [windows, setWindows] = useState<WindowSummary[]>([]);
   const [selectedWindow, setSelectedWindow] = useState<WindowSummary | null>(null);
+  const [windowObservation, setWindowObservation] = useState<WindowObservation | null>(null);
   function navigate(next: Page) { setPage(next); setNavOpen(false); }
   function openSetup(kind: SetupKind) { setRuntimeError(null); setSetupKind(kind); setDialogOpen(true); }
   async function connectRuntime() {
@@ -47,7 +54,7 @@ function App() {
       const response = await invoke<RuntimeResponse>("runtime_start");
       if (!response.ok || !response.result || !("platform" in response.result)) throw new Error(response.ok ? "The runtime returned an unexpected health response." : response.error.message);
       setRuntimeHealth(response.result);
-    } catch (error) { setRuntimeHealth(null); setSelectedWindow(null); setRuntimeError(error instanceof Error ? error.message : "Could not connect to the local runtime."); }
+    } catch (error) { setRuntimeHealth(null); setWindows([]); setSelectedWindow(null); setWindowObservation(null); setRuntimeError(errorMessage(error, "Could not connect to the local runtime.")); }
     finally { setRuntimeBusy(false); }
   }
   async function loadWindows() {
@@ -57,13 +64,34 @@ function App() {
       const response = await invoke<RuntimeResponse>("runtime_call", { request: createRuntimeRequest("windows.list") });
       if (!response.ok || !response.result || !("windows" in response.result)) throw new Error(response.ok ? "The runtime returned an unexpected window list." : response.error.message);
       setWindows(response.result.windows);
-    } catch (error) { setRuntimeHealth(null); setSelectedWindow(null); setRuntimeError(error instanceof Error ? error.message : "Could not list visible windows."); }
+      if (selectedWindow && !response.result.windows.some((window) => window.windowId === selectedWindow.windowId)) {
+        setSelectedWindow(null);
+        setWindowObservation(null);
+      }
+    } catch (error) { setRuntimeHealth(null); setWindows([]); setSelectedWindow(null); setWindowObservation(null); setRuntimeError(error instanceof Error ? error.message : "Could not list visible windows."); }
     finally { setRuntimeBusy(false); }
+  }
+  async function previewSelectedWindow() {
+    if (!isTauri()) { setRuntimeError("Window preview is available from the installed Windows desktop app."); return; }
+    if (!selectedWindow?.windowId) { setRuntimeError("Refresh the window list and select a supported target first."); return; }
+    setRuntimeBusy(true); setRuntimeError(null);
+    try {
+      const response = await invoke<RuntimeResponse>("runtime_call", {
+        request: createRuntimeRequest("windows.observe", { windowId: selectedWindow.windowId }),
+      });
+      if (!response.ok || !response.result || !("accessibilityText" in response.result)) {
+        throw new Error(response.ok ? "The runtime returned an unexpected observation." : response.error.message);
+      }
+      setWindowObservation(response.result);
+    } catch (error) {
+      setWindowObservation(null);
+      setRuntimeError(error instanceof Error ? error.message : "Could not preview the selected window.");
+    } finally { setRuntimeBusy(false); }
   }
   async function disconnectRuntime() {
     if (!isTauri()) return;
     setRuntimeBusy(true); setRuntimeError(null);
-    try { await invoke("runtime_stop"); setRuntimeHealth(null); setWindows([]); setSelectedWindow(null); }
+    try { await invoke("runtime_stop"); setRuntimeHealth(null); setWindows([]); setSelectedWindow(null); setWindowObservation(null); }
     catch (error) { setRuntimeError(error instanceof Error ? error.message : "Could not stop the local runtime."); }
     finally { setRuntimeBusy(false); }
   }
@@ -87,9 +115,9 @@ function App() {
         <div className="topbar-left"><Button variant="ghost" size="icon" className="mobile-menu" aria-label="Open navigation" onClick={() => setNavOpen(true)}><Menu /></Button><div className="breadcrumbs"><span>My workspace</span><ChevronRight size={14} /><b>{page}</b></div></div>
         <div className="topbar-right"><div className="topbar-runtime"><span className={runtimeHealth ? "status-dot status-dot-online" : "status-dot"} />Local runtime {runtimeHealth ? "connected" : "offline"}</div><span className="topbar-divider" /><Button variant="ghost" size="icon" aria-label="Help and setup" onClick={() => navigate("Settings")}><CircleHelp /></Button><div className="topbar-profile">R</div></div>
       </header>
-      <div className="preview-strip" role="status"><span className="preview-strip-icon"><LockKeyhole size={14} /></span><p><b>{runtimeHealth ? "Local runtime connected" : "Design preview"}</b><span>{runtimeHealth ? "Visible window titles are available. Screenshots and desktop actions are not enabled yet." : "No desktop content is read until you connect the local runtime."}</span></p><Badge variant="outline" className="preview-label">{runtimeHealth ? "WINDOWS LIST ONLY" : "INTERFACE ONLY"}</Badge></div>
+      <div className="preview-strip" role="status"><span className="preview-strip-icon"><LockKeyhole size={14} /></span><p><b>{runtimeHealth ? "Local runtime connected" : "Design preview"}</b><span>{runtimeHealth ? "Window text is read only when you request a local preview. Nothing is sent to a model." : "No desktop content is read until you connect the local runtime."}</span></p><Badge variant="outline" className="preview-label">{runtimeHealth ? "LOCAL PREVIEW" : "INTERFACE ONLY"}</Badge></div>
       <div className="page-wrap">
-        {page === "Workbench" && <WorkbenchPage task={task} setTask={setTask} onReview={() => openSetup("run")} onGoRuns={() => navigate("Runs")} selectedWindow={selectedWindow} runtimeConnected={!!runtimeHealth} onChooseWindow={() => openSetup("window")} />}
+        {page === "Workbench" && <WorkbenchPage task={task} setTask={setTask} onReview={() => openSetup("run")} onGoRuns={() => navigate("Runs")} selectedWindow={selectedWindow} windowObservation={windowObservation} runtimeBusy={runtimeBusy} runtimeConnected={!!runtimeHealth} onPreviewWindow={previewSelectedWindow} onChooseWindow={() => openSetup("window")} />}
         {page === "Runs" && <RunsPage />}
         {page === "Connections" && <ConnectionsPage onConfigure={() => openSetup("provider")} />}
         {page === "Settings" && <SettingsPage onRuntime={() => openSetup("runtime")} runtimeConnected={!!runtimeHealth} />}
@@ -100,7 +128,7 @@ function App() {
       {setupKind === "run" && task.trim() && <div className="task-summary"><span>YOUR TASK</span><p>{task}</p></div>}
       {setupKind === "window" ? <div className="runtime-window-list" aria-live="polite">
         <Button variant="outline" disabled={runtimeBusy || !runtimeHealth} onClick={loadWindows}>{runtimeBusy ? "Reading windows…" : "Refresh visible windows"}</Button>
-        {windows.length === 0 ? <p className="runtime-empty">{runtimeHealth ? "No windows loaded. Refresh to list titled, visible windows." : "Connect the local runtime before listing windows."}</p> : windows.map((window) => <button type="button" key={`${window.handle}-${window.processId}`} className="runtime-window-option" onClick={() => { setSelectedWindow(window); setDialogOpen(false); }}><Monitor size={16} /><span><b>{window.title}</b><small>Process {window.processId ?? "unknown"}</small></span><ArrowRight size={15} /></button>)}
+        {windows.length === 0 ? <p className="runtime-empty">{runtimeHealth ? "No supported visible windows loaded. Refresh to check again." : "Connect the local runtime before listing windows."}</p> : windows.map((window, index) => <button type="button" key={window.windowId ?? `${window.title}-${index}`} className="runtime-window-option" disabled={!window.windowId} onClick={() => { setSelectedWindow(window); setWindowObservation(null); setRuntimeError(null); setDialogOpen(false); }}><Monitor size={16} /><span><b>{window.title}</b><small>{window.windowId ? `Target ${index + 1} · Process ${window.processId}` : "Cannot bind a safe target identity"}</small></span><ArrowRight size={15} /></button>)}
       </div> : <div className="setup-steps"><SetupStep number="01" title="Choose the desktop runtime" detail={runtimeHealth ? `${runtimeHealth.platform} · ${runtimeHealth.runtimeVersion}` : "Not connected"} icon={Monitor} /><SetupStep number="02" title="Select one app window" detail={selectedWindow?.title ?? (runtimeHealth ? "Ready to select" : "Unavailable until runtime setup")} icon={Eye} /><SetupStep number="03" title="Choose a model provider" detail="No provider configured" icon={FileKey2} /></div>}
       {runtimeError && <p className="runtime-error" role="alert">{runtimeError}</p>}
       <div className="dialog-privacy"><LockKeyhole size={15} /><span>{runtimeHealth ? "This stage reads visible window titles only. It does not capture screenshots or perform actions." : "The runtime starts only after you connect it. No screenshots or actions are enabled."}</span></div>
@@ -123,7 +151,7 @@ function PageTitle({ eyebrow, title, description, action }: { eyebrow: string; t
   return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{action}</div>;
 }
 
-function WorkbenchPage({ task, setTask, onReview, onGoRuns, selectedWindow, runtimeConnected, onChooseWindow }: { task: string; setTask: (value: string) => void; onReview: () => void; onGoRuns: () => void; selectedWindow: WindowSummary | null; runtimeConnected: boolean; onChooseWindow: () => void }) {
+function WorkbenchPage({ task, setTask, onReview, onGoRuns, selectedWindow, windowObservation, runtimeBusy, runtimeConnected, onPreviewWindow, onChooseWindow }: { task: string; setTask: (value: string) => void; onReview: () => void; onGoRuns: () => void; selectedWindow: WindowSummary | null; windowObservation: WindowObservation | null; runtimeBusy: boolean; runtimeConnected: boolean; onPreviewWindow: () => void; onChooseWindow: () => void }) {
   return <>
     <PageTitle eyebrow="WORKSPACE / OVERVIEW" title="Workbench" description="Set up a task, choose its target window, and review the run before it starts." action={<Button className="new-task-shortcut" onClick={() => document.getElementById("task-prompt")?.focus()}><Plus size={16} />New task</Button>} />
     <div className="workbench-grid">
@@ -146,13 +174,16 @@ function WorkbenchPage({ task, setTask, onReview, onGoRuns, selectedWindow, runt
         </section>
       </div>
       <aside className="workbench-side" aria-label="Desktop and safety status">
-        <Card className="desktop-card"><CardHeader className="desktop-card-heading"><div><CardTitle>Desktop preview</CardTitle><CardDescription>Selected app window</CardDescription></div><StatusBadge /></CardHeader>
-          <CardContent className="desktop-card-content"><div className="screen-stage"><div className="screen-topbar"><span /><span /><span /><div>NO WINDOW SELECTED</div></div><div className="screen-empty"><div className="screen-empty-icon"><Monitor size={22} /></div><b>Choose a window to begin</b><span>The selected app preview will appear here.</span></div><div className="screen-stand" /></div>
-            <div className="desktop-caption"><span className="desktop-caption-icon"><Eye size={14} /></span><p><b>{selectedWindow ? "Window selected" : "Window-scoped preview"}</b><span>{selectedWindow ? `${selectedWindow.title} · window contents are not read yet.` : "Choose a window to configure the target."}</span></p></div><Button variant="outline" className="choose-window-button" disabled={!runtimeConnected} onClick={onChooseWindow}>{runtimeConnected ? "Choose visible window" : "Connect runtime to choose a window"}</Button></CardContent>
+        <Card className="desktop-card"><CardHeader className="desktop-card-heading"><div><CardTitle>Desktop preview</CardTitle><CardDescription>Selected app window</CardDescription></div><StatusBadge>{windowObservation ? "Preview ready" : selectedWindow ? "Selected" : "Offline"}</StatusBadge></CardHeader>
+          <CardContent className="desktop-card-content"><div className="screen-stage"><div className="screen-topbar"><span /><span /><span /><div>{selectedWindow ? "LOCAL ACCESSIBILITY PREVIEW" : "NO WINDOW SELECTED"}</div></div><div className="screen-empty"><div className="screen-empty-icon"><Monitor size={22} /></div><b>{selectedWindow ? (windowObservation ? "Accessible content loaded" : "Window selected" ) : "Choose a window to begin"}</b><span>{selectedWindow ? "No screenshot is captured. Preview text stays on this device." : "Window contents remain unread until you request a preview."}</span></div><div className="screen-stand" /></div>
+            <div className="desktop-caption"><span className="desktop-caption-icon"><Eye size={14} /></span><p><b>{selectedWindow ? (windowObservation ? `Preview · ${windowObservation.title}` : "Window selected") : "Window-scoped preview"}</b><span>{selectedWindow ? "Accessibility text is read locally when you preview." : "Choose a window to configure the target."}</span></p></div>
+            <div className="desktop-preview-actions"><Button variant="outline" className="choose-window-button" disabled={!runtimeConnected} onClick={onChooseWindow}>{runtimeConnected ? "Choose visible window" : "Connect runtime to choose a window"}</Button><Button className="preview-window-button" disabled={!runtimeConnected || !selectedWindow?.windowId || runtimeBusy} onClick={onPreviewWindow}>{runtimeBusy ? "Reading…" : windowObservation ? "Refresh local preview" : "Preview contents locally"}</Button></div>
+            {windowObservation && <section className="accessibility-preview" aria-label="Selected window accessibility text"><div><b>Accessible text</b><span>{windowObservation.controls.length} controls · local only</span></div><pre>{windowObservation.accessibilityText}</pre><small>This preview is not sent to a model and is not saved.</small></section>}
+          </CardContent>
         </Card>
         <Card className="safety-card"><CardHeader className="safety-card-heading"><span className="safety-heading-icon"><ShieldCheck size={17} /></span><div><CardTitle>Run guardrails</CardTitle><CardDescription>Supervised workflow defaults</CardDescription></div><span className="planned-pill">PLANNED</span></CardHeader>
           <CardContent className="guardrail-list"><Guardrail icon={Monitor} title="One selected window" text="Actions stay scoped to your chosen app." /><Guardrail icon={MousePointer2} title="Review sensitive actions" text="Consequential steps pause for your approval." /><Guardrail icon={Check} title="Verify each outcome" text="The run checks results after acting." /></CardContent></Card>
-        <div className="privacy-footnote"><LockKeyhole size={14} /><span>Nothing is captured while the runtime is offline.</span></div>
+        <div className="privacy-footnote"><LockKeyhole size={14} /><span>Window text is read only after you request a local preview.</span></div>
       </aside>
     </div>
   </>;

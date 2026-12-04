@@ -6,13 +6,14 @@ from dataclasses import dataclass
 import json
 import re
 from typing import Any
+from uuid import UUID
 
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 1_048_576
 MAX_REQUEST_ID_LENGTH = 128
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-_SUPPORTED_METHODS = frozenset({"runtime.health", "windows.list"})
+_SUPPORTED_METHODS = frozenset({"runtime.health", "windows.list", "windows.observe"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +78,20 @@ def parse_request(frame: bytes, *, max_frame_bytes: int = MAX_FRAME_BYTES) -> di
         raise ProtocolError("invalid_request_id", "Runtime request ID is invalid.")
     if not isinstance(value["method"], str) or value["method"] not in _SUPPORTED_METHODS:
         raise ProtocolError("unknown_method", "Runtime method is not supported.", request_id)
-    if not isinstance(value["params"], dict) or value["params"]:
+    params = value["params"]
+    if not isinstance(params, dict):
+        raise ProtocolError("invalid_params", "Runtime method parameters are invalid.", request_id)
+    if value["method"] == "windows.observe":
+        if set(params) != {"windowId"}:
+            raise ProtocolError("invalid_params", "Window observation identity is invalid.", request_id)
+        window_id = params["windowId"]
+        try:
+            valid_window_id = isinstance(window_id, str) and str(UUID(window_id)) == window_id
+        except (ValueError, AttributeError):
+            valid_window_id = False
+        if not valid_window_id:
+            raise ProtocolError("invalid_params", "Window observation identity is invalid.", request_id)
+    elif params:
         raise ProtocolError("invalid_params", "This runtime method does not accept parameters.", request_id)
     return value
 

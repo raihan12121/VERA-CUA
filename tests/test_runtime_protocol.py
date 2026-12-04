@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from vera_cua.runtime import RuntimeDispatchError, dispatch_request, serve
 from vera_cua.runtime_protocol import parse_request
-from vera_cua.windows_uia import WindowSummary
+from vera_cua.windows_uia import WindowSummary, WindowsUIAError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,12 +44,55 @@ class RuntimeProtocolTests(unittest.TestCase):
             WindowSummary("Browser", 22, None),
         ]):
             responses, diagnostics = run_server(json.dumps(request).encode() + b"\n")
-        self.assertEqual(responses[0]["result"], {"windows": [
-            {"title": "Editor", "handle": 21, "processId": 7},
-            {"title": "Browser", "handle": 22, "processId": None},
-        ]})
+        windows = responses[0]["result"]["windows"]
+        self.assertEqual([window["title"] for window in windows], ["Editor", "Browser"])
+        self.assertTrue(windows[0]["windowId"])
+        self.assertIsNone(windows[1]["windowId"])
+        self.assertNotIn("handle", json.dumps(responses))
+        self.assertNotEqual(windows[0]["windowId"], windows[1]["windowId"])
         self.assertNotIn("screenshot", json.dumps(responses))
         self.assertEqual(diagnostics, "")
+
+    def test_window_ids_remain_stable_when_the_same_window_is_refreshed(self):
+        request = {
+            "protocolVersion": 1,
+            "kind": "request",
+            "requestId": "windows-refresh-1",
+            "method": "windows.list",
+            "params": {},
+        }
+        with patch("vera_cua.windows_uia.list_visible_windows", return_value=[
+            WindowSummary("Editor", 21, 7),
+        ]):
+            first = dispatch_request(request)["windows"][0]["windowId"]
+            second = dispatch_request(request)["windows"][0]["windowId"]
+        self.assertEqual(first, second)
+
+    def test_window_list_refresh_revokes_tokens_for_closed_targets(self):
+        list_request = {
+            "protocolVersion": 1,
+            "kind": "request",
+            "requestId": "windows-refresh-2",
+            "method": "windows.list",
+            "params": {},
+        }
+        with patch("vera_cua.windows_uia.list_visible_windows", return_value=[
+            WindowSummary("Editor", 21, 7),
+        ]):
+            old_window_id = dispatch_request(list_request)["windows"][0]["windowId"]
+        with patch("vera_cua.windows_uia.list_visible_windows", return_value=[]):
+            dispatch_request(list_request)
+
+        observe_request = {
+            "protocolVersion": 1,
+            "kind": "request",
+            "requestId": "observe-stale-1",
+            "method": "windows.observe",
+            "params": {"windowId": old_window_id},
+        }
+        with self.assertRaises(RuntimeDispatchError) as context:
+            dispatch_request(observe_request)
+        self.assertEqual(context.exception.code, "window_selection_stale")
 
     def test_windows_list_bounds_unicode_titles_by_utf8_bytes(self):
         request = {
@@ -66,6 +109,90 @@ class RuntimeProtocolTests(unittest.TestCase):
         title = responses[0]["result"]["windows"][0]["title"]
         self.assertLessEqual(len(title.encode("utf-8")), 240)
         self.assertTrue(title)
+
+    def test_window_observation_dispatch_is_scoped_and_never_requests_screenshot(self):
+        request = json.loads(
+            (ROOT / "protocol/fixtures/runtime-windows-observe.request.json").read_text(encoding="utf-8")
+        )
+        observed = {
+            "observation_id": "winobs-fixture-1",
+            "title": "Demo window",
+            "accessibility_text": "Target window: Demo window",
+            "controls": [{
+                "ref": "c1",
+                "control_type": "Window",
+                "name": "Demo window",
+                "automation_id": "",
+                "enabled": True,
+                "bounds": "0,0,640,480",
+                "value": "",
+                "sensitive": False,
+            }],
+            "screenshot": None,
+        }
+        selected = WindowSummary("Demo window", 21, 7)
+        window_id = request["params"]["windowId"]
+        with patch.dict("vera_cua.runtime._WINDOW_TARGETS", {window_id: selected}, clear=True):
+            with patch("vera_cua.windows_uia.WindowsWindowSession") as session_class:
+                session_class.return_value.observe.return_value = observed
+                result = dispatch_request(request)
+
+        session_class.assert_called_once_with(selected)
+        session_class.return_value.observe.assert_called_once_with(include_screenshot=False)
+        self.assertEqual(result["title"], "Demo window")
+        self.assertEqual(result["controls"][0]["ref"], "c1")
+        self.assertNotIn("screenshot", result)
+
+    def test_window_observation_errors_do_not_echo_provider_or_window_text(self):
+        request = json.loads(
+            (ROOT / "protocol/fixtures/runtime-windows-observe.request.json").read_text(encoding="utf-8")
+        )
+        window_id = request["params"]["windowId"]
+        with patch.dict(
+            "vera_cua.runtime._WINDOW_TARGETS",
+            {window_id: WindowSummary("Demo window", 21, 7)},
+            clear=True,
+        ):
+            with patch("vera_cua.windows_uia.WindowsWindowSession") as session_class:
+                session_class.return_value.observe.side_effect = WindowsUIAError("private UI title")
+                with self.assertRaises(RuntimeDispatchError) as context:
+                    dispatch_request(request)
+        self.assertEqual(context.exception.code, "window_unavailable")
+        self.assertNotIn("private UI title", str(context.exception))
+
+    def test_runtime_serialization_redacts_controls_marked_sensitive(self):
+        request = json.loads(
+            (ROOT / "protocol/fixtures/runtime-windows-observe.request.json").read_text(encoding="utf-8")
+        )
+        observed = {
+            "observation_id": "winobs-fixture-1",
+            "title": "Demo window",
+            "accessibility_text": "Target window: Demo window",
+            "controls": [{
+                "ref": "c1",
+                "control_type": "Edit",
+                "name": "Password",
+                "automation_id": "passwordInput",
+                "enabled": True,
+                "bounds": "0,0,640,40",
+                "value": "SYNTHETIC_SECRET",
+                "sensitive": True,
+            }],
+        }
+        window_id = request["params"]["windowId"]
+        with patch.dict(
+            "vera_cua.runtime._WINDOW_TARGETS",
+            {window_id: WindowSummary("Demo window", 21, 7)},
+            clear=True,
+        ):
+            with patch("vera_cua.windows_uia.WindowsWindowSession") as session_class:
+                session_class.return_value.observe.return_value = observed
+                result = dispatch_request(request)
+        control = result["controls"][0]
+        self.assertEqual(control["name"], "[redacted]")
+        self.assertEqual(control["automationId"], "")
+        self.assertEqual(control["value"], "[redacted]")
+        self.assertNotIn("SYNTHETIC_SECRET", json.dumps(result))
 
     def test_rejects_unknown_fields_and_nonempty_params(self):
         request = {
@@ -127,6 +254,20 @@ class RuntimeProtocolTests(unittest.TestCase):
     def test_parser_rejects_duplicate_protocol_fields_as_invalid_json(self):
         with self.assertRaises(ValueError):
             parse_request(b'{"protocolVersion":1,"protocolVersion":1,"kind":"request","requestId":"dup","method":"runtime.health","params":{}}')
+
+    def test_window_observation_requires_an_exact_uuid_selection_token(self):
+        fixture = json.loads(
+            (ROOT / "protocol/fixtures/runtime-windows-observe.request.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(parse_request(json.dumps(fixture).encode()), fixture)
+        for params in (
+            {"windowId": True},
+            {"windowId": "not-a-uuid"},
+            {"windowId": fixture["params"]["windowId"], "handle": 21},
+        ):
+            invalid = {**fixture, "params": params}
+            with self.assertRaises(ValueError):
+                parse_request(json.dumps(invalid).encode())
 
 
 if __name__ == "__main__":

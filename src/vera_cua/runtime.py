@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from typing import BinaryIO, Callable, TextIO
+from uuid import uuid4
 
 from .runtime_protocol import (
     MAX_FRAME_BYTES,
@@ -18,6 +19,7 @@ from .runtime_protocol import (
 RUNTIME_VERSION = "0.1.0"
 MAX_WINDOWS = 100
 MAX_WINDOW_TITLE_BYTES = 240
+_WINDOW_TARGETS: dict[str, object] = {}
 
 
 class RuntimeDispatchError(RuntimeError):
@@ -54,14 +56,72 @@ def dispatch_request(request: dict[str, object]) -> dict[str, object]:
                 "windows_unavailable",
                 "Visible windows could not be enumerated on this desktop.",
             ) from None
+        from .windows_uia import WindowSummary
+
+        previous_ids = {
+            (target.handle, target.process_id): window_id
+            for window_id, target in _WINDOW_TARGETS.items()
+            if isinstance(target, WindowSummary)
+        }
+        next_targets: dict[str, WindowSummary] = {}
         result = []
         for window in windows[:MAX_WINDOWS]:
+            window_id = None
+            if window.handle > 0 and window.process_id is not None and window.process_id > 0:
+                window_id = previous_ids.get((window.handle, window.process_id)) or str(uuid4())
+                next_targets[window_id] = window
             result.append({
+                "windowId": window_id,
                 "title": _bounded_utf8(str(window.title), MAX_WINDOW_TITLE_BYTES),
-                "handle": max(0, int(window.handle)),
                 "processId": int(window.process_id) if window.process_id is not None else None,
             })
+        _WINDOW_TARGETS.clear()
+        _WINDOW_TARGETS.update(next_targets)
         return {"windows": result}
+    if method == "windows.observe":
+        from .windows_uia import WindowSummary, WindowsUIAError, WindowsWindowSession
+
+        params = request["params"]
+        if not isinstance(params, dict):
+            raise RuntimeDispatchError("invalid_params", "Window observation identity is invalid.")
+        window_id = params.get("windowId")
+        target = _WINDOW_TARGETS.get(window_id) if isinstance(window_id, str) else None
+        if not isinstance(target, WindowSummary):
+            raise RuntimeDispatchError(
+                "window_selection_stale",
+                "Refresh the window list and select the target again.",
+            )
+        try:
+            observation = WindowsWindowSession(target).observe(include_screenshot=False)
+        except WindowsUIAError:
+            raise RuntimeDispatchError(
+                "window_unavailable",
+                "The selected window is hidden, minimized, closed, or has changed identity.",
+            ) from None
+        except Exception:
+            raise RuntimeDispatchError(
+                "window_unavailable",
+                "The selected window could not be observed on this desktop.",
+            ) from None
+        serialized_controls = []
+        for control in observation["controls"][:120]:
+            sensitive = control.get("sensitive") is True
+            serialized_controls.append({
+                "ref": _bounded_utf8(str(control["ref"]), 16),
+                "controlType": _bounded_utf8(str(control["control_type"]), 64),
+                "name": "[redacted]" if sensitive else _bounded_utf8(str(control["name"]), 240),
+                "automationId": "" if sensitive else _bounded_utf8(str(control["automation_id"]), 120),
+                "enabled": bool(control["enabled"]),
+                "bounds": _bounded_utf8(str(control["bounds"]), 120),
+                "value": "[redacted]" if sensitive else _bounded_utf8(str(control["value"]), 1200),
+                "sensitive": sensitive,
+            })
+        return {
+            "observationId": observation["observation_id"],
+            "title": _bounded_utf8(str(observation["title"]), MAX_WINDOW_TITLE_BYTES),
+            "accessibilityText": observation["accessibility_text"],
+            "controls": serialized_controls,
+        }
     raise RuntimeDispatchError("unknown_method", "Runtime method is not supported.")
 
 

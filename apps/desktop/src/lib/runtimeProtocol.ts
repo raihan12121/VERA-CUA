@@ -1,16 +1,24 @@
 export const RUNTIME_PROTOCOL_VERSION = 1 as const
 
-export type RuntimeMethod = "runtime.health" | "windows.list"
+export type RuntimeMethod = "runtime.health" | "windows.list" | "windows.observe"
 export type RuntimeStatus = "ready" | "degraded" | "shutting_down"
 export type RunStatus = "queued" | "running" | "paused" | "awaiting_approval" | "completed" | "failed" | "stopped"
 
-export type RuntimeRequest = {
+type RuntimeRequestBase = {
   protocolVersion: typeof RUNTIME_PROTOCOL_VERSION
   kind: "request"
   requestId: string
-  method: RuntimeMethod
-  params: Record<string, never>
 }
+
+export type RuntimeRequest =
+  | (RuntimeRequestBase & {
+      method: "runtime.health" | "windows.list"
+      params: Record<string, never>
+    })
+  | (RuntimeRequestBase & {
+      method: "windows.observe"
+      params: { windowId: string }
+    })
 
 export type RuntimeHealth = {
   status: "ready" | "degraded" | "shutting_down"
@@ -20,12 +28,30 @@ export type RuntimeHealth = {
 }
 
 export type WindowSummary = {
+  windowId: string | null
   title: string
-  handle: number
   processId: number | null
 }
 
-export type RuntimeResult = RuntimeHealth | { windows: WindowSummary[] }
+export type WindowObservationControl = {
+  ref: string
+  controlType: string
+  name: string
+  automationId: string
+  enabled: boolean
+  bounds: string
+  value: string
+  sensitive: boolean
+}
+
+export type WindowObservation = {
+  observationId: string
+  title: string
+  accessibilityText: string
+  controls: WindowObservationControl[]
+}
+
+export type RuntimeResult = RuntimeHealth | { windows: WindowSummary[] } | WindowObservation
 
 export type RuntimeError = {
   code: string
@@ -63,11 +89,30 @@ export type RuntimeEvent =
   | RuntimeEventEnvelope<"approval.required", { runId: string; approvalId: string; summary: string }>
   | RuntimeEventEnvelope<"error", { code: string; message: string; requestId: string | null }>
 
-export function createRuntimeRequest(method: RuntimeMethod): RuntimeRequest {
+export function createRuntimeRequest(method: "runtime.health" | "windows.list"): RuntimeRequest
+export function createRuntimeRequest(
+  method: "windows.observe",
+  params: { windowId: string },
+): RuntimeRequest
+export function createRuntimeRequest(
+  method: RuntimeMethod,
+  params?: { windowId: string },
+): RuntimeRequest {
+  const requestId = `ui-${crypto.randomUUID()}`
+  if (method === "windows.observe") {
+    if (!params) throw new Error("Window observation requires a selected target ID.")
+    return {
+      protocolVersion: RUNTIME_PROTOCOL_VERSION,
+      kind: "request",
+      requestId,
+      method,
+      params,
+    }
+  }
   return {
     protocolVersion: RUNTIME_PROTOCOL_VERSION,
     kind: "request",
-    requestId: `ui-${crypto.randomUUID()}`,
+    requestId,
     method,
     params: {},
   }

@@ -170,6 +170,16 @@
 .desktop-caption span { color: #939e96; font-size: 10px; }
 .choose-window-button { width: 100%; height: 30px; justify-content: center; border-color: #e4eae5; color: #92a096; font-size: 10px; }
 .choose-window-button:disabled { opacity: .84; }
+.desktop-preview-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
+.desktop-preview-actions button { min-width: 0; height: 32px; padding: 0 7px; font-size: 9px; }
+.preview-window-button { background: #26704d; color: #fff; }
+.preview-window-button:disabled { opacity: .62; }
+.accessibility-preview { display: grid; gap: 7px; border: 1px solid #e3ebe4; border-radius: 8px; background: #fbfdfb; padding: 9px; }
+.accessibility-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.accessibility-preview b { color: #53675a; font-size: 10px; font-weight: 650; }
+.accessibility-preview span, .accessibility-preview small { color: #86948a; font-size: 9px; }
+.accessibility-preview pre { max-height: 220px; overflow: auto; margin: 0; border: 1px solid #edf1ed; border-radius: 6px; background: #fff; padding: 8px; color: #516157; font: 10px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.accessibility-preview small { line-height: 1.4; }
 
 .safety-card-heading { gap: 9px; padding: 13px 14px 8px; }
 .safety-heading-icon { width: 29px; height: 29px; border: 1px solid #e0ebe1; border-radius: 8px; background: #f1f7f2; color: #668a6d; }
@@ -308,6 +318,7 @@
   .option-control { min-height: 48px; }
   .task-submit-row { align-items: flex-end; }
   .workbench-side { grid-template-columns: 1fr; }
+  .desktop-preview-actions { grid-template-columns: 1fr; }
   .privacy-footnote { grid-column: auto; }
   .connection-grid { grid-template-columns: 1fr; gap: 9px; }
   .connection-card { grid-template-columns: 1fr auto; gap: 8px; }

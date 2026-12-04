@@ -15,14 +15,25 @@
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._:-]+$"
     },
+    "windowId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
     "windowSummary": {
       "type": "object",
       "properties": {
+        "windowId": { "oneOf": [{ "$ref": "#/$defs/windowId" }, { "type": "null" }] },
         "title": { "type": "string", "maxLength": 240 },
-        "handle": { "type": "integer", "minimum": 0 },
         "processId": { "type": ["integer", "null"], "minimum": 1 }
       },
-      "required": ["title", "handle", "processId"],
+      "required": ["windowId", "title", "processId"],
+      "allOf": [
+        {
+          "if": { "properties": { "windowId": { "type": "string" } } },
+          "then": { "properties": { "processId": { "type": "integer", "minimum": 1 } } }
+        }
+      ],
       "additionalProperties": false
     },
     "runtimeHealth": {
@@ -48,6 +59,56 @@
       "required": ["windows"],
       "additionalProperties": false
     },
+    "windowObservationControl": {
+      "type": "object",
+      "properties": {
+        "ref": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "controlType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 240 },
+        "automationId": { "type": "string", "maxLength": 120 },
+        "enabled": { "type": "boolean" },
+        "bounds": { "type": "string", "maxLength": 120 },
+        "value": { "type": "string", "maxLength": 1200 },
+        "sensitive": { "type": "boolean" }
+      },
+      "required": ["ref", "controlType", "name", "automationId", "enabled", "bounds", "value", "sensitive"],
+      "allOf": [
+        {
+          "if": { "properties": { "sensitive": { "const": true } } },
+          "then": {
+            "properties": {
+              "name": { "const": "[redacted]" },
+              "automationId": { "const": "" },
+              "value": { "const": "[redacted]" }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "windowObservationResult": {
+      "type": "object",
+      "properties": {
+        "observationId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 240 },
+        "accessibilityText": { "type": "string", "maxLength": 65536 },
+        "controls": {
+          "type": "array",
+          "maxItems": 120,
+          "items": { "$ref": "#/$defs/windowObservationControl" }
+        }
+      },
+      "required": ["observationId", "title", "accessibilityText", "controls"],
+      "additionalProperties": false
+    },
+    "windowObservationParams": {
+      "type": "object",
+      "properties": {
+        "windowId": { "$ref": "#/$defs/windowId" }
+      },
+      "required": ["windowId"],
+      "additionalProperties": false
+    },
     "error": {
       "type": "object",
       "properties": {
@@ -63,10 +124,20 @@
         "protocolVersion": { "const": 1 },
         "kind": { "const": "request" },
         "requestId": { "$ref": "#/$defs/requestId" },
-        "method": { "enum": ["runtime.health", "windows.list"] },
-        "params": { "type": "object", "maxProperties": 0, "additionalProperties": false }
+        "method": { "enum": ["runtime.health", "windows.list", "windows.observe"] },
+        "params": { "type": "object", "maxProperties": 2 }
       },
       "required": ["protocolVersion", "kind", "requestId", "method", "params"],
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "enum": ["runtime.health", "windows.list"] } } },
+          "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "windows.observe" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/windowObservationParams" } } }
+        }
+      ],
       "additionalProperties": false
     },
     "response": {
@@ -79,7 +150,8 @@
         "result": {
           "oneOf": [
             { "$ref": "#/$defs/runtimeHealth" },
-            { "$ref": "#/$defs/windowsResult" }
+            { "$ref": "#/$defs/windowsResult" },
+            { "$ref": "#/$defs/windowObservationResult" }
           ]
         },
         "error": { "$ref": "#/$defs/error" }

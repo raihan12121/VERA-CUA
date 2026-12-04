@@ -1,0 +1,23 @@
+{
+  "protocolVersion": 1,
+  "kind": "response",
+  "requestId": "windows-observe-fixture-1",
+  "ok": true,
+  "result": {
+    "observationId": "winobs-fixture-1",
+    "title": "Demo window",
+    "accessibilityText": "Target window: Demo window",
+    "controls": [
+      {
+        "ref": "c1",
+        "controlType": "Window",
+        "name": "Demo window",
+        "automationId": "",
+        "enabled": true,
+        "bounds": "0,0,640,480",
+        "value": "",
+        "sensitive": false
+      }
+    ]
+  }
+}

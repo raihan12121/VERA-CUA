@@ -23,9 +23,16 @@ class RuntimeSchemaTests(unittest.TestCase):
     def test_health_and_window_requests_match_the_contract(self):
         self.validator.validate(self.read_fixture("runtime-health.request.json"))
         self.validator.validate(self.read_fixture("runtime-windows-list.request.json"))
+        self.validator.validate(self.read_fixture("runtime-windows-observe.request.json"))
 
     def test_health_response_matches_the_contract(self):
         self.validator.validate(self.read_fixture("runtime-health.response.json"))
+
+    def test_window_observation_fixtures_match_the_contract(self):
+        self.validator.validate(self.read_fixture("runtime-windows-observe.response.json"))
+
+    def test_window_list_response_uses_opaque_target_ids(self):
+        self.validator.validate(self.read_fixture("runtime-windows-list.response.json"))
 
     def test_runtime_status_event_matches_the_contract(self):
         self.validator.validate(self.read_fixture("runtime-status.event.json"))

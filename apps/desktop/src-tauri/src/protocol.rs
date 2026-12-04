@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const MAX_FRAME_BYTES: usize = 1_048_576;
+pub const MAX_OBSERVATION_BYTES: usize = 65_536;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,6 +21,8 @@ pub enum RuntimeMethod {
     Health,
     #[serde(rename = "windows.list")]
     ListWindows,
+    #[serde(rename = "windows.observe")]
+    ObserveWindow,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -43,8 +46,21 @@ impl RuntimeRequest {
         if !valid_id(&self.request_id) {
             return Err("invalid_request_id");
         }
-        if !self.params.is_empty() {
-            return Err("invalid_params");
+        match &self.method {
+            RuntimeMethod::Health | RuntimeMethod::ListWindows => {
+                if !self.params.is_empty() {
+                    return Err("invalid_params");
+                }
+            }
+            RuntimeMethod::ObserveWindow => {
+                if self.params.len() != 1 {
+                    return Err("invalid_params");
+                }
+                let window_id = self.params.get("windowId").and_then(Value::as_str);
+                if !window_id.is_some_and(valid_uuid) {
+                    return Err("invalid_params");
+                }
+            }
         }
         Ok(())
     }
@@ -79,8 +95,8 @@ pub struct RuntimeHealth {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowSummary {
+    pub window_id: Option<String>,
     pub title: String,
-    pub handle: u64,
     pub process_id: Option<u32>,
 }
 
@@ -91,10 +107,34 @@ pub struct WindowsResult {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowObservationControl {
+    #[serde(rename = "ref")]
+    pub element_ref: String,
+    pub control_type: String,
+    pub name: String,
+    pub automation_id: String,
+    pub enabled: bool,
+    pub bounds: String,
+    pub value: String,
+    pub sensitive: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowObservationResult {
+    pub observation_id: String,
+    pub title: String,
+    pub accessibility_text: String,
+    pub controls: Vec<WindowObservationControl>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum RuntimeResult {
     Health(RuntimeHealth),
     Windows(WindowsResult),
+    Observation(WindowObservationResult),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -138,12 +178,41 @@ impl RuntimeResponse {
         }
         if let Some(RuntimeResult::Windows(windows)) = &self.result {
             if windows.windows.len() > 100
-                || windows
-                    .windows
-                    .iter()
-                    .any(|window| window.title.len() > 240)
+                || windows.windows.iter().any(|window| {
+                    window.title.len() > 240
+                        || window.process_id == Some(0)
+                        || (window.window_id.is_some() && window.process_id.is_none())
+                        || window
+                            .window_id
+                            .as_deref()
+                            .is_some_and(|value| !valid_uuid(value))
+                })
             {
                 return Err("invalid_windows_result");
+            }
+        }
+        if let Some(RuntimeResult::Observation(observation)) = &self.result {
+            if observation.observation_id.is_empty()
+                || observation.observation_id.len() > 64
+                || observation.title.len() > 240
+                || observation.accessibility_text.len() > MAX_OBSERVATION_BYTES
+                || observation.controls.len() > 120
+                || observation.controls.iter().any(|control| {
+                    control.element_ref.is_empty()
+                        || control.element_ref.len() > 16
+                        || control.control_type.is_empty()
+                        || control.control_type.len() > 64
+                        || control.name.len() > 240
+                        || control.automation_id.len() > 120
+                        || control.bounds.len() > 120
+                        || control.value.len() > 1200
+                        || (control.sensitive
+                            && (control.name != "[redacted]"
+                                || !control.automation_id.is_empty()
+                                || control.value != "[redacted]"))
+                })
+            {
+                return Err("invalid_observation_result");
             }
         }
         Ok(())
@@ -213,6 +282,14 @@ fn valid_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-'))
 }
 
+fn valid_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
+        })
+}
+
 fn valid_error_code(value: &str) -> bool {
     let mut bytes = value.bytes();
     matches!(bytes.next(), Some(b'a'..=b'z'))
@@ -250,6 +327,48 @@ mod tests {
         let nonempty_params = r#"{"protocolVersion":1,"kind":"request","requestId":"r1","method":"runtime.health","params":{"shell":"blocked"}}"#;
         let request: RuntimeRequest = serde_json::from_str(nonempty_params).unwrap();
         assert_eq!(request.validate(), Err("invalid_params"));
+    }
+
+    #[test]
+    fn validates_window_observation_identity_parameters() {
+        let request: RuntimeRequest = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/runtime-windows-observe.request.json"
+        ))
+        .expect("observation request fixture should deserialize");
+        assert_eq!(request.method, RuntimeMethod::ObserveWindow);
+        request
+            .validate()
+            .expect("observation identity should validate");
+
+        let invalid: RuntimeRequest = serde_json::from_str(
+            r#"{"protocolVersion":1,"kind":"request","requestId":"r1","method":"windows.observe","params":{"windowId":true}}"#,
+        )
+        .unwrap();
+        assert_eq!(invalid.validate(), Err("invalid_params"));
+    }
+
+    #[test]
+    fn accepts_opaque_window_tokens_without_exposing_native_handles() {
+        let response: RuntimeResponse = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/runtime-windows-list.response.json"
+        ))
+        .expect("window list response fixture should deserialize");
+        response
+            .validate_for("test-windows-1")
+            .expect("opaque window IDs should validate");
+        let serialized = serde_json::to_string(&response).unwrap();
+        assert!(!serialized.contains("handle"));
+    }
+
+    #[test]
+    fn validates_bounded_window_observation_fixture() {
+        let response: RuntimeResponse = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/runtime-windows-observe.response.json"
+        ))
+        .expect("window observation fixture should deserialize");
+        response
+            .validate_for("windows-observe-fixture-1")
+            .expect("bounded local observation should validate");
     }
 
     #[test]

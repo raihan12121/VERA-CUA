@@ -1,0 +1,25 @@
+{
+  "protocolVersion": 1,
+  "kind": "response",
+  "requestId": "test-windows-1",
+  "ok": true,
+  "result": {
+    "windows": [
+      {
+        "windowId": "00000000-0000-4000-8000-000000000001",
+        "title": "Editor",
+        "processId": 7
+      },
+      {
+        "windowId": "00000000-0000-4000-8000-000000000002",
+        "title": "Editor",
+        "processId": 7
+      },
+      {
+        "windowId": null,
+        "title": "Unknown process window",
+        "processId": null
+      }
+    ]
+  }
+}

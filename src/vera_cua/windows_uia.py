@@ -64,19 +64,36 @@ def _native_window_state(handle: int) -> tuple[bool, bool, bool]:
 
 def list_visible_windows() -> list[WindowSummary]:
     """List titled, visible top-level windows without capturing their contents."""
-    desktop = _desktop_type()(backend="uia")
+    try:
+        import win32gui
+        import win32process
+    except ImportError as exc:
+        raise RuntimeError("pywin32 is required for Windows window discovery.") from exc
+
     summaries: list[WindowSummary] = []
-    for wrapper in desktop.windows(visible_only=True):
+    seen: set[tuple[int, int | None]] = set()
+
+    def collect_window(handle: int, _: int) -> None:
         if len(summaries) >= MAX_VISIBLE_WINDOWS:
-            break
+            return
         try:
-            title = str(wrapper.window_text() or "").strip()
+            if not win32gui.IsWindow(handle) or not win32gui.IsWindowVisible(handle) or win32gui.IsIconic(handle):
+                return
+            title = str(win32gui.GetWindowText(handle) or "").strip()
             if not title:
-                continue
-            process_id = int(wrapper.element_info.process_id)
-            summaries.append(WindowSummary(title, int(wrapper.handle), process_id))
+                return
+            _, process_id_value = win32process.GetWindowThreadProcessId(handle)
+            process_id_value = int(process_id_value)
+            process_id = process_id_value if process_id_value > 0 else None
+            identity = (handle, process_id)
+            if identity in seen:
+                return
+            seen.add(identity)
+            summaries.append(WindowSummary(title, handle, process_id))
         except Exception:
-            continue
+            return
+
+    win32gui.EnumWindows(collect_window, 0)
     return summaries
 
 
@@ -126,7 +143,10 @@ class WindowsWindowSession:
                 truncated = True
                 break
             info = getattr(wrapper, "element_info", None)
-            control_type = self._safe(lambda: str(info.control_type or "Unknown"), "Unknown")
+            control_type = _bounded_text(
+                self._safe(lambda: str(info.control_type or "Unknown"), "Unknown"),
+                64,
+            )
             name = self._safe(lambda: str(info.name or ""), "")
             if not name:
                 name = self._safe(lambda: str(wrapper.window_text() or ""), "")
@@ -206,6 +226,7 @@ class WindowsWindowSession:
         self.latest_accessibility_text = "\n".join(lines)
         observation: dict[str, Any] = {
             "observation_id": self.latest_observation_id,
+            "title": title,
             "accessibility_text": self.latest_accessibility_text,
             "controls": controls,
             "screenshot": self._capture_screenshot(window) if include_screenshot else None,

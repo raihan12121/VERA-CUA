@@ -7,8 +7,12 @@ Run from the repository root with:
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
+import subprocess
 import threading
+import time
 from uuid import uuid4
 
 import win32api
@@ -19,6 +23,15 @@ from vera_cua.windows_uia import WindowsUIAError, WindowsWindowSession, list_vis
 
 
 SYNTHETIC_SECRET = "SYNTHETIC_SECRET_SHOULD_NOT_APPEAR"
+
+
+def _wait_for_window_state(handle: int, predicate, expected: bool) -> None:
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if bool(predicate(handle)) is expected:
+            return
+        time.sleep(0.02)
+    raise AssertionError("The native fixture window did not reach the requested test state.")
 
 
 class NativeWindowFixture:
@@ -122,6 +135,74 @@ class NativeWindowFixture:
         win32gui.PumpMessages()
 
 
+def _run_bundled_runtime_smoke(title: str) -> None:
+    repository = Path(__file__).resolve().parents[1]
+    executable = repository / "apps" / "desktop" / "src-tauri" / "resources" / "vera-runtime.exe"
+    if not executable.is_file():
+        raise FileNotFoundError("Build the Windows sidecar before running the live smoke test.")
+
+    allowed_environment = {
+        key: os.environ[key]
+        for key in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "USERPROFILE", "APPDATA")
+        if key in os.environ
+    }
+    process = subprocess.Popen(
+        [str(executable)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=allowed_environment,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        assert process.stdin is not None and process.stdout is not None
+
+        def request(request_id: str, method: str, params: dict[str, object]) -> dict[str, object]:
+            payload = {
+                "protocolVersion": 1,
+                "kind": "request",
+                "requestId": request_id,
+                "method": method,
+                "params": params,
+            }
+            process.stdin.write(json.dumps(payload).encode("utf-8") + b"\n")
+            process.stdin.flush()
+            line = process.stdout.readline()
+            if not line:
+                raise AssertionError("Bundled runtime exited before returning a response.")
+            response = json.loads(line)
+            if response.get("requestId") != request_id or response.get("ok") is not True:
+                raise AssertionError("Bundled runtime rejected a synthetic fixture request.")
+            return response["result"]
+
+        windows_result = request("fixture-windows-list", "windows.list", {})
+        matches = [window for window in windows_result["windows"] if window["title"] == title]
+        if len(matches) != 1:
+            raise AssertionError("Bundled runtime did not return exactly one selected fixture window.")
+        target = matches[0]
+        if not target["windowId"] or "handle" in target:
+            raise AssertionError("Bundled runtime must return an opaque ID, not a native HWND.")
+
+        observation = request(
+            "fixture-window-observe",
+            "windows.observe",
+            {"windowId": target["windowId"]},
+        )
+        text = observation["accessibilityText"]
+        if "SAFE_UIA_FIXTURE_VALUE" not in text:
+            raise AssertionError("Bundled runtime did not read the synthetic ordinary text.")
+        if SYNTHETIC_SECRET in text or "screenshot" in observation:
+            raise AssertionError("Bundled runtime returned sensitive or unrequested image data.")
+    finally:
+        if process.stdin is not None:
+            process.stdin.close()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
+
+
 def run() -> None:
     if os.name != "nt":
         raise SystemExit("This smoke test requires an interactive Windows desktop.")
@@ -149,6 +230,16 @@ def run() -> None:
             raise AssertionError("Read-only observation changed the foreground window.")
 
         win32gui.ShowWindow(fixture.target_handle, win32con.SW_HIDE)
+        _wait_for_window_state(fixture.target_handle, win32gui.IsWindowVisible, False)
+        visible_matches = [window for window in list_visible_windows() if window.title == fixture.title]
+        if len(visible_matches) != 1:
+            raise AssertionError(
+                "Hidden-window filter failed: "
+                f"count={len(visible_matches)}, "
+                f"targetVisible={win32gui.IsWindowVisible(fixture.target_handle)}, "
+                f"anchorVisible={win32gui.IsWindowVisible(fixture.anchor_handle)}, "
+                f"listedHandles={[window.handle for window in visible_matches]}"
+            )
         try:
             session.observe()
         except WindowsUIAError:
@@ -158,12 +249,27 @@ def run() -> None:
 
         win32gui.ShowWindow(fixture.target_handle, win32con.SW_RESTORE)
         win32gui.ShowWindow(fixture.target_handle, win32con.SW_MINIMIZE)
+        _wait_for_window_state(fixture.target_handle, win32gui.IsIconic, True)
+        if len([window for window in list_visible_windows() if window.title == fixture.title]) != 1:
+            raise AssertionError("Minimized windows must not appear in the selectable window list.")
         try:
             session.observe()
         except WindowsUIAError:
             pass
         else:
             raise AssertionError("A minimized selected window should be rejected.")
+
+        win32gui.ShowWindow(fixture.target_handle, win32con.SW_RESTORE)
+        _wait_for_window_state(fixture.target_handle, win32gui.IsIconic, False)
+        win32gui.SetWindowText(fixture.anchor_handle, f"{fixture.title} Anchor")
+        _run_bundled_runtime_smoke(fixture.title)
+        win32gui.SendMessage(fixture.target_handle, win32con.WM_CLOSE, 0, 0)
+        try:
+            session.observe()
+        except WindowsUIAError:
+            pass
+        else:
+            raise AssertionError("A closed selected window should be rejected.")
 
         print({
             "duplicate_titles_bound_by_handle": True,
@@ -172,6 +278,8 @@ def run() -> None:
             "observation_did_not_focus_target": True,
             "hidden_target_rejected": True,
             "minimized_target_rejected": True,
+            "closed_target_rejected": True,
+            "bundled_runtime_local_preview_passed": True,
         })
 
 

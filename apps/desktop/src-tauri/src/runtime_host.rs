@@ -188,18 +188,28 @@ fn runtime_command(app: &AppHandle) -> Result<Command, &'static str> {
             .current_dir(project_root);
         source_root = Some(project_root.join("src"));
     } else {
-        let executable = app
+        let resource_dir = app
             .path()
             .resource_dir()
-            .map_err(|_| "runtime_resource_path_missing")?
-            .join("vera-runtime.exe");
-        if !executable.is_file() {
-            return Err("runtime_package_missing");
-        }
+            .map_err(|_| "runtime_resource_path_missing")?;
+        let executable = bundled_runtime_path(resource_dir)?;
         command = Command::new(executable);
     }
     sanitize_runtime_environment(&mut command, source_root)?;
     Ok(command)
+}
+
+fn bundled_runtime_path(resource_dir: PathBuf) -> Result<PathBuf, &'static str> {
+    // Windows resource_dir is the directory containing the main executable. Tauri bundles
+    // configured resource files below a `resources` subdirectory on Windows installers.
+    let candidates = [
+        resource_dir.join("resources").join("vera-runtime.exe"),
+        resource_dir.join("vera-runtime.exe"),
+    ];
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+        .ok_or("runtime_package_missing")
 }
 
 fn python_path(source_root: PathBuf) -> Result<std::ffi::OsString, &'static str> {
@@ -337,6 +347,39 @@ mod tests {
     }
 
     #[test]
+    fn resolves_runtime_from_tauri_windows_resources_directory() {
+        let root = env::temp_dir().join(format!(
+            "vera-runtime-resource-test-{}-{}",
+            std::process::id(),
+            REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let resources = root.join("resources");
+        std::fs::create_dir_all(&resources).expect("resource test directory should be created");
+        let expected = resources.join("vera-runtime.exe");
+        std::fs::write(&expected, b"test-runtime").expect("test runtime should be created");
+
+        assert_eq!(bundled_runtime_path(root.clone()).unwrap(), expected);
+
+        std::fs::remove_dir_all(root).expect("resource test directory should be removed");
+    }
+
+    #[test]
+    fn resolves_flat_runtime_resource_as_a_compatibility_fallback() {
+        let root = env::temp_dir().join(format!(
+            "vera-runtime-flat-test-{}-{}",
+            std::process::id(),
+            REQUEST_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&root).expect("resource test directory should be created");
+        let expected = root.join("vera-runtime.exe");
+        std::fs::write(&expected, b"test-runtime").expect("test runtime should be created");
+
+        assert_eq!(bundled_runtime_path(root.clone()).unwrap(), expected);
+
+        std::fs::remove_dir_all(root).expect("resource test directory should be removed");
+    }
+
+    #[test]
     fn supervised_python_runtime_healthchecks_and_exits_on_eof() {
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let project_root = manifest
@@ -380,6 +423,33 @@ mod tests {
         assert!(
             runtime.child.try_wait().unwrap().is_some(),
             "runtime should exit after stdin closes"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bundled_windows_runtime_healthchecks_through_tauri_resource_layout() {
+        let resource_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let executable = bundled_runtime_path(resource_dir)
+            .expect("bundled runtime should resolve from the Tauri resources directory");
+        let mut command = Command::new(executable);
+        sanitize_runtime_environment(&mut command, None).unwrap();
+
+        let mut runtime =
+            RuntimeProcess::spawn_command(command).expect("bundled runtime should start");
+        let response = runtime
+            .exchange(&internal_request(RuntimeMethod::Health))
+            .expect("bundled runtime health handshake should validate");
+        assert!(response.ok);
+        assert!(matches!(
+            response.result,
+            Some(crate::protocol::RuntimeResult::Health(_))
+        ));
+
+        runtime.shutdown();
+        assert!(
+            runtime.child.try_wait().unwrap().is_some(),
+            "bundled runtime should exit after stdin closes"
         );
     }
 
