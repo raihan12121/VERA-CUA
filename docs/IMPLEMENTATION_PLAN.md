@@ -73,6 +73,8 @@ This plan is intentionally split into reviewable vertical slices. Every slice en
 
 M0 and M1 are complete. M2.1 and M2.3 are complete with the shared protocol, Python JSONL service, strict Rust types, and process-level health/EOF tests. M2.2 and M2.4 remain in progress: the native host now starts the runtime, lists visible windows, sanitizes the child environment, and ships a tested NSIS package; unsolicited event streaming and crash-recovery coverage remain. M3 observation/actions, M4 providers/secrets/persistence, and M5 release gates remain incomplete. The existing Python research prototype is retained but is not itself a production application.
 
+The Windows observation adapter is now partially implemented and validated: a selected target is bound to its HWND and process ID, native visibility/minimized state and process identity are rechecked before use, UIA traversal is bounded by depth, node count, and UTF-8 output size, sensitive fields are redacted, and screenshots are off by default with a size cap when explicitly requested. The Python suite passes 27 tests, and `tests/windows_uia_live_smoke.py` passes on an interactive Windows desktop with duplicate-title, focus-preservation, password-redaction, hidden-window, and minimized-window checks. M3.1 and M3.2 remain in progress because target selection and data-sharing preview are not yet connected end-to-end through the runtime and desktop UI; closed-window, DPI, occlusion, and broader app-provider cases remain to be tested.
+
 ## Push policy
 
 Commit and push each completed, tested implementation slice to `origin/main`. Never commit provider credentials, screenshots from real user windows, logs containing private UI text, or generated benchmark assets without license review.
